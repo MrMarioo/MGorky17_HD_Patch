@@ -1,4 +1,3 @@
-// siatka.exe wyj.bin - TYLKO ODCZYT: znajduje w pamieci gry strukture rt (winmm.dll) i zapisuje zebrane trojkaty postaci
 #include <windows.h>
 #include <tlhelp32.h>
 #include <stdio.h>
@@ -16,7 +15,7 @@ int main(int ac, char** av) {
     if (!at) { printf("nie znaleziono rt (przeczytano %lu B)\n", got); return 3; }
     DWORD q[5]; rd(at + 2440, q, 20); printf("rt %08lX mv %08lX mi %08lX nv %lu ni %lu mesh %lu\n", at, q[0], q[1], q[2], q[3], q[4]);
     int nv = q[2], ni = q[3]; if (nv <= 0 || ni <= 0) { Sleep(3); rd(at + 2440, q, 20); nv = q[2]; ni = q[3]; }
-    nv = 200000; ni = 600000;   // bufory i tak zawieraja ostatnie klatki; czytamy duzo, potem filtrujemy
+    nv = 200000; ni = 600000;
     float* v = malloc(nv * 16); DWORD* ix = malloc(ni * 4); rd(q[0], v, nv * 16); rd(q[1], ix, ni * 4);
     int sc[2]; rd(0x54C068, sc, 8);
     FILE* f = fopen(av[1], "wb"); int h[4] = {sc[0], sc[1], nv, ni}; fwrite(h, 4, 4, f); fwrite(v, 16, nv, f); fwrite(ix, 4, ni, f); fclose(f);

@@ -156,7 +156,6 @@ if (cmd === 'selftest') {
   if (dec.H.fmt === 'p8' && (orig.length !== enc.length || !back.rgb.equals(dec.rgb))) process.exit(1);
 } else if (cmd === 'build') {
   const [datIn, pngDir, out] = a, hi_ = a.indexOf('--hue-names'), hueNames = hi_ >= 0 ? new Set(a[hi_ + 1].split(',')) : null, hue = a.includes('--hue'), max = a.includes('--max') ? +a[a.indexOf('--max') + 1] : a.includes('--max512') ? 512 : 256, oi = a.indexOf('--only'), only = oi >= 0 ? new Set(a[oi + 1].split(',')) : null;
-  // pamiec podreczna: raz przeliczona tekstura (ten sam PNG + ten sam oryginal) nie jest kodowana ponownie
   const ci = a.indexOf('--cache'), cacheDir = ci >= 0 ? a[ci + 1] : path.join(path.dirname(out), '.cache3df'); fs.mkdirSync(cacheDir, { recursive: true });
   const crypto = require('crypto'); let hits = 0;
   const arc = readDat(datIn), byName = new Map(arc.entries.map((e, i) => [e.name.toLowerCase(), i])), replace = new Map(), report = [];

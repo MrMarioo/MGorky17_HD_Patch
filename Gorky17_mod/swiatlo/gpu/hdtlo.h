@@ -1,10 +1,6 @@
-// Tlo planszy w wysokiej rozdzielczosci (plik mod\swiatlo\<plansza>.g17h: "G17H", W, H, skala, piksele BGRA W*H).
-// Gra rysuje tlo do bufora 640x480, dgVoodoo powieksza to x3. Zaraz po odblokowaniu tego bufora (0x408160, przed postaciami)
-// rysujemy przez Direct3D gry kafle tla w pelnej rozdzielczosci, razy mnoznik swiatla z rt.hlsl (rt_K, MODULATE2X) plus dodatek
-// (rt_G, blask). Maska: tylko piksele, ktore po rysowaniu 2D sa nadal tym, co wpisalo swiatlo (rt_O). Bez zapisu glebi:
-// glebia tla od gry dalej zaslania postacie. Kazdy blad wylacza tylko to (zostaje zwykle tlo ze swiatlem).
-#define HB_TS 1024            // rozmiar tekstury kafla
-#define HB_TC 1008            // ile pikseli tla HD na kafel (reszta to zakladka 2+ px, bez szwow przy filtrowaniu)
+// Draws the HD background through the game's Direct3D right after the background buffer is unlocked (0x408160). Any error falls back to the normal background.
+#define HB_TS 1024
+#define HB_TC 1008
 typedef struct { float x, y, z, rhw; DWORD c, s; float u0, v0, u1, v1; } HbV;
 #define HB_FVF (D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX2)
 static struct { int on, W, H, k, ntx, nty, pend, sx, sy, frames, fails; DWORD t0; double ms; BYTE* px;
@@ -33,7 +29,7 @@ static HRESULT hb_tex(IDirectDraw4* dd, IDirect3DDevice3* dev, int w, int h, IDi
     if (FAILED(hr = IDirectDraw4_CreateSurface(dd, &d, s, NULL))) return hr;
     return IDirectDrawSurface4_QueryInterface(*s, &hd_IID_Tex2, (void**)t);
 }
-static HRESULT hb_tiles(IDirectDraw4* dd, IDirect3DDevice3* dev) {   // kafle tla HD, raz (i po utracie powierzchni)
+static HRESULT hb_tiles(IDirectDraw4* dd, IDirect3DDevice3* dev) {
     HRESULT hr;
     for (int ty = 0; ty < hb.nty; ty++) for (int tx = 0; tx < hb.ntx; tx++) {
         int i = ty * hb.ntx + tx; if (hb.t[i] && IDirectDrawSurface4_IsLost(hb.s[i]) != DDERR_SURFACELOST) continue;
@@ -47,12 +43,10 @@ static HRESULT hb_tiles(IDirectDraw4* dd, IDirect3DDevice3* dev) {   // kafle tl
     }
     return S_OK;
 }
-// przed odblokowaniem bufora: maska pikseli tla (nic 2D ich nie zamalowalo)
 static void hb_pre(void) {
     if (!hb.on || !hb.pend) return; const BYTE* buf = *(BYTE**)0x53D574; int pitch = *(int*)0x53D570; if (!buf || pitch < 1280) { hb.pend = 0; return; }
     for (int y = 0; y < 480; y++) { const WORD* p = (const WORD*)(buf + y * pitch); const WORD* o = rt_O + y * 640; BYTE* m = hb.mask + y * 640; for (int x = 0; x < 640; x++) m[x] = p[x] == o[x]; }
 }
-// po odblokowaniu: rysowanie
 static void hb_post(void) {
     if (!hb.on || !hb.pend) return; hb.pend = 0;
     LARGE_INTEGER q, a, b; QueryPerformanceFrequency(&q); QueryPerformanceCounter(&a);
@@ -60,7 +54,7 @@ static void hb_post(void) {
     IDirect3DDevice3* dev = NULL; HRESULT hr; IDirectDraw4* dd = (IDirectDraw4*)fw[18];
     if (FAILED(hr = IUnknown_QueryInterface((IUnknown*)fw[16], &hd_IID_Dev3, (void**)&dev))) { hb_off("to nie jest IDirect3DDevice3", hr); return; }
     if (FAILED(hr = hb_tiles(dd, dev))) { hb_off("kafle", hr); IDirect3DDevice3_Release(dev); return; }
-    if (hb.px) { free(hb.px); hb.px = NULL; }   // kafle sa zarzadzane przez sterownik (TEXTUREMANAGE), kopii nie trzeba
+    if (hb.px) { free(hb.px); hb.px = NULL; }
     if (FAILED(hr = hb_tex(dd, dev, 1024, 512, &hb.ks, &hb.kt)) || FAILED(hr = hb_tex(dd, dev, 1024, 512, &hb.gs, &hb.gt))) { hb_off("tekstury swiatla", hr); IDirect3DDevice3_Release(dev); return; }
     {   DDSURFACEDESC2 d, e; memset(&d, 0, sizeof d); d.dwSize = sizeof d; e = d;
         if (FAILED(hr = IDirectDrawSurface4_Lock(hb.ks, NULL, &d, DDLOCK_WAIT | DDLOCK_WRITEONLY, NULL))) { hb_off("Lock K", hr); IDirect3DDevice3_Release(dev); return; }
@@ -69,16 +63,15 @@ static void hb_post(void) {
             const DWORD* K = rt_K + yy * 640; const DWORD* G = rt_G + yy * 640; const BYTE* m = hb.mask + yy * 640;
             for (int x = 0; x < 642; x++) { int xx = x < 640 ? x : 639; k[x] = m[xx] ? (K[xx] & 0xFFFFFF) | 0xFF000000 : 0; g[x] = m[xx] ? (G[xx] & 0xFFFFFF) | 0xFF000000 : 0xFF000000; } }
         IDirectDrawSurface4_Unlock(hb.gs, NULL); IDirectDrawSurface4_Unlock(hb.ks, NULL); }
-    // kafle przeciete z widocznym oknem tla
     static HbV v[64 * 6 + 6]; int nv = 0; float k = (float)hb.k; int sx = hb.sx, sy = hb.sy;
     for (int ty = 0; ty < hb.nty; ty++) for (int tx = 0; tx < hb.ntx; tx++) {
-        float b0 = (float)(tx * HB_TC) / k, b1 = (float)((tx + 1) * HB_TC) / k, c0 = (float)(ty * HB_TC) / k, c1 = (float)((ty + 1) * HB_TC) / k;   // w pikselach tla
+        float b0 = (float)(tx * HB_TC) / k, b1 = (float)((tx + 1) * HB_TC) / k, c0 = (float)(ty * HB_TC) / k, c1 = (float)((ty + 1) * HB_TC) / k;
         if (b1 > rt.w) b1 = (float)rt.w; if (c1 > rt.h) c1 = (float)rt.h;
         float X0 = b0 - sx, X1 = b1 - sx, Y0 = c0 - sy, Y1 = c1 - sy; if (X0 < 0) X0 = 0; if (Y0 < 0) Y0 = 0; if (X1 > 640) X1 = 640; if (Y1 > 480) Y1 = 480; if (X0 >= X1 || Y0 >= Y1) continue;
         float c[4][2] = { {X0, Y0}, {X1, Y0}, {X1, Y1}, {X0, Y1} }; static const int ix[6] = {0, 1, 2, 0, 2, 3};
         for (int j = 0; j < 6; j++) { float* p = c[ix[j]]; HbV* o = &v[nv++]; o->x = p[0] - .5f; o->y = p[1] - .5f; o->z = 0; o->rhw = 1; o->c = 0xFFFFFFFF; o->s = 0;
             o->u0 = ((p[0] + sx) * k - (tx * HB_TC - 2)) / HB_TS; o->v0 = ((p[1] + sy) * k - (ty * HB_TC - 2)) / HB_TS; o->u1 = p[0] / 1024.f; o->v1 = p[1] / 512.f; }
-        v[nv - 6].c = (DWORD)(ty * hb.ntx + tx);   // numer kafla (kolor wierzcholka i tak nieuzywany - przywracany nizej)
+        v[nv - 6].c = (DWORD)(ty * hb.ntx + tx);
     }
     static const DWORD rs[][2] = { {D3DRENDERSTATE_ZENABLE, 0}, {D3DRENDERSTATE_ZWRITEENABLE, 0}, {D3DRENDERSTATE_ALPHABLENDENABLE, 1}, {D3DRENDERSTATE_SRCBLEND, D3DBLEND_SRCALPHA}, {D3DRENDERSTATE_DESTBLEND, D3DBLEND_INVSRCALPHA},
         {D3DRENDERSTATE_CULLMODE, D3DCULL_NONE}, {D3DRENDERSTATE_ALPHATESTENABLE, 0}, {D3DRENDERSTATE_FOGENABLE, 0}, {D3DRENDERSTATE_FILLMODE, D3DFILL_SOLID}, {D3DRENDERSTATE_SPECULARENABLE, 0},
@@ -99,7 +92,7 @@ static void hb_post(void) {
     IDirect3DDevice3_GetTexture(dev, 0, &t0); IDirect3DDevice3_GetTexture(dev, 1, &t1); hr = S_OK;
     IDirect3DDevice3_SetTexture(dev, 1, hb.kt);
     for (int q = 0; q < nv && SUCCEEDED(hr); q += 6) { int ti = (int)v[q].c; v[q].c = 0xFFFFFFFF; IDirect3DDevice3_SetTexture(dev, 0, hb.t[ti]); hr = IDirect3DDevice3_DrawPrimitive(dev, D3DPT_TRIANGLELIST, HB_FVF, v + q, 6, D3DDP_DONOTUPDATEEXTENTS); }
-    if (SUCCEEDED(hr)) {   // dodatek (blask): jeden prostokat na caly ekran, dodawany
+    if (SUCCEEDED(hr)) {
         HbV w[6]; float c[4][2] = { {0, 0}, {640, 0}, {640, 480}, {0, 480} }; static const int ix[6] = {0, 1, 2, 0, 2, 3};
         for (int j = 0; j < 6; j++) { float* p = c[ix[j]]; HbV* o = &w[j]; memset(o, 0, sizeof *o); o->x = p[0] - .5f; o->y = p[1] - .5f; o->rhw = 1; o->c = 0xFFFFFFFF; o->u0 = o->u1 = p[0] / 1024.f; o->v0 = o->v1 = p[1] / 512.f; }
         IDirect3DDevice3_SetTexture(dev, 0, hb.gt); IDirect3DDevice3_SetTexture(dev, 1, NULL);

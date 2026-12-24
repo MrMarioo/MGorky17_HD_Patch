@@ -1,4 +1,3 @@
-# Gorky 17 HD mod - okno ustawien grafiki (zapisuje dgVoodoo.conf w folderze gry).
 param([string]$Game = "D:\Steam\steamapps\common\Gorky 17", [switch]$Test)
 $ErrorActionPreference = 'Stop'
 Add-Type -Name Dpi -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
@@ -27,8 +26,6 @@ function Set-Conf([string]$sec, [string]$key, [string]$val) {
   throw "Brak klucza [$sec] $key w dgVoodoo.conf"
 }
 
-# ---- monitory ----
-# Windows-owe ekrany + rozdzielczosci zglaszane przez karty graficzne (gdy np. duzy monitor nie jest widoczny w tej sesji)
 $screens = [System.Windows.Forms.Screen]::AllScreens
 $mons = New-Object System.Collections.Generic.List[object]
 for ($i = 0; $i -lt $screens.Count; $i++) { $s = $screens[$i]
@@ -41,7 +38,6 @@ foreach ($vc in Get-CimInstance Win32_VideoController -ErrorAction SilentlyConti
 $big = $mons | Sort-Object { $_.W * $_.H } -Descending | Select-Object -First 1
 $prim = ($mons | Where-Object Primary | Select-Object -First 1); if (-not $prim) { $prim = $big }
 
-# ---- opcje ----
 $scaleOpts = [ordered]@{
   'Dopasuj do ekranu, zachowaj 4:3 (pasy po bokach) - zalecane' = 'stretched_ar'
   'Wysrodkuj, zachowaj 4:3 (bez rozciagania ponad render)'      = 'centered_ar'
@@ -65,7 +61,6 @@ function Get-ResOpts($scr) {
   return $o
 }
 
-# ---- okno ----
 $f = New-Object System.Windows.Forms.Form
 $f.Text = 'Gorky 17 HD - ustawienia grafiki'; $f.StartPosition = 'CenterScreen'; $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false
 $f.Font = New-Object System.Drawing.Font 'Segoe UI', 10; $f.AutoScaleMode = 'Dpi'; $f.ClientSize = New-Object System.Drawing.Size 640, 470
@@ -79,17 +74,14 @@ function Select-ByValue($combo, $map, $val, $fallback) {
   $keys = @($map.Keys); $i = [Array]::IndexOf(@($map.Values), $val); if ($i -lt 0) { $i = [Array]::IndexOf($keys, $fallback) }; if ($i -lt 0) { $i = 0 }; $combo.SelectedIndex = $i
 }
 
-# monitor
 $cbMon = New-Combo (@("Domyslny (opcje rozdzielczosci wg $($big.W)x$($big.H))") + @($mons | ForEach-Object Label))
 $fso = Get-Conf 'General' 'FullScreenOutput'; $mi = -1; for ($i = 0; $i -lt $mons.Count; $i++) { if ($mons[$i].Out -eq $fso) { $mi = $i; break } }
 $cbMon.SelectedIndex = if ($fso -ne 'default' -and $mi -ge 0) { $mi + 1 } else { 0 }
 Add-Row 'Monitor:' $cbMon
 
-# tryb
 $cbMode = New-Combo @('Pelny ekran', 'Okno'); $cbMode.SelectedIndex = if ((Get-Conf 'General' 'FullScreenMode') -eq 'false') { 1 } else { 0 }
 Add-Row 'Tryb:' $cbMode
 
-# rozdzielczosc
 $cbRes = New-Combo @(); Add-Row 'Rozdzielczosc renderu:' $cbRes
 $tbW = New-Object System.Windows.Forms.TextBox; $tbH = New-Object System.Windows.Forms.TextBox
 $lx = New-Object System.Windows.Forms.Label; $lx.Text = 'x'; $lx.AutoSize = $true
@@ -108,7 +100,6 @@ function Update-Res {
 function Update-Custom { $on = (@($script:resMap.Values)[$cbRes.SelectedIndex] -eq 'custom'); $tbW.Enabled = $on; $tbH.Enabled = $on }
 $cbRes.add_SelectedIndexChanged({ Update-Custom })
 
-# skalowanie
 $cbScale = New-Combo $scaleOpts.Keys; Select-ByValue $cbScale $scaleOpts (Get-Conf 'General' 'ScalingMode') ''; Add-Row 'Skalowanie:' $cbScale
 $cbAA = New-Combo $aaOpts.Keys; Select-ByValue $cbAA $aaOpts (Get-Conf 'DirectX' 'Antialiasing') '4x'; Add-Row 'Antyaliasing:' $cbAA
 $cbFilt = New-Combo $filtOpts.Keys; Select-ByValue $cbFilt $filtOpts (Get-Conf 'DirectX' 'Filtering') ''; Add-Row 'Filtrowanie tekstur:' $cbFilt

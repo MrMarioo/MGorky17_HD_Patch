@@ -1,4 +1,3 @@
-// node figura.js wyj.mesh - sztuczne postacie (tulow, glowa, rece w bok) jako wierzcholki ekranowe jak z gry
 const K=require('../kamera.js'),fs=require('fs');const V=[],I=[];
 const box=(c,s)=>{const b=V.length;for(let i=0;i<8;i++){const w=[c[0]+(i&1?1:-1)*s[0],c[1]+(i&2?1:-1)*s[1],c[2]+(i&4?1:-1)*s[2]];const p=K.proj(w);V.push([p[0],p[1],-p[2]]);}
  for(const f of[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]])I.push(b+f[0],b+f[1],b+f[2],b+f[0],b+f[2],b+f[3]);};

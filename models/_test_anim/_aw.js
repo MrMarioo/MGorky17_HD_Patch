@@ -1,4 +1,3 @@
-// node jeden.js model.msh - wszystkie animacje z .ani, tylko nasz model kontra oryginal, z podzialem na animacje
 const fs=require('fs'),A=require('../../tools/anim_lib.js');const f=process.argv[2],n=f.replace(/\.msh$/i,'');const L=fs.readdirSync('pliki'),bf=L.find(x=>x.toLowerCase()===(n+'.bfr').toLowerCase()),af=L.find(x=>x.toLowerCase()===(n+'.ani').toLowerCase());if(!bf){console.log(f,'BRAK ruchu');process.exit();}
 const B=A.bfr('pliki/'+bf),a=fs.readFileSync('pliki/'+af),an=[];{let p=4;const c=a.readUInt32LE(0);for(let i=0;i<c;i++){const l=a.readUInt32LE(p);p+=4;const nm=a.toString('latin1',p,p+l);p+=l;const s=a.readUInt32LE(p),e=a.readUInt32LE(p+4);p+=12;const k=a.readUInt32LE(p);p+=4;for(let j=0;j<k;j++){const m=a.readUInt32LE(p);p+=4+m+5;}an.push([nm,s,e]);}}
 const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);

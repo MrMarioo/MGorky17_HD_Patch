@@ -1,4 +1,4 @@
-// node face_view.js model.msh tekstura.png out.png cx cy cz polwysokosc [katy=-0.75,0,0.75] - 3 ujecia glowy 512x1024 obok siebie, swiatlo plaskie (sama tekstura); zapisuje out.png.json z kamera do rzutowania
+// node face_view.js model.msh texture.png out.png cx cy cz halfHeight [angles=-0.75,0,0.75] - unlit head renders; writes out.png.json with the camera
 const fs=require('fs'),{readChunks,parseObject}=require('./msh_smooth.js'),L=require('./spr_lib.js');
 const s=fs.readFileSync(__dirname+'/g17tex.js','utf8'),readPng=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const [mf,tf,out,cx,cy,cz,hh,ks]=process.argv.slice(2),c=[+cx,+cy,+cz],H=+hh,ang=(ks||'-0.75,0,0.75').split(',').map(Number);
@@ -14,6 +14,5 @@ ang.forEach((a,q)=>{const ca=Math.cos(a),sa=Math.sin(a),B=new Float32Array(W*HH)
    for(let e=0;e<3;e++)C[i*3+e]=(T[j+e]*(1-fx)+T[j+3+e]*fx)*(1-fy)+(T[j+tw*3+e]*(1-fx)+T[j+tw*3+3+e]*fx)*fy;}}
  for(let y=0;y<1024;y++)for(let x=0;x<512;x++)for(let e=0;e<3;e++){let n=0;for(let yy=0;yy<SS;yy++)for(let xx=0;xx<SS;xx++)n+=C[((y*SS+yy)*W+x*SS+xx)*3+e];O[(y*1536+q*512+x)*3+e]=n/SS/SS;}});
 fs.writeFileSync(out,L.png({w:1536,h:1024,rgb:O,a:Buffer.alloc(1536*1024,255)}));fs.writeFileSync(out+'.json',JSON.stringify({model:mf,tex:tf,c,H,ang}));
-// czy lewa i prawa polowa twarzy dziela teksture
 const G=512,l=new Uint8Array(G*G);let on=0;for(const f of F){const m=[0,1,2].map(e=>f.reduce((n,i)=>n+V[i].p[e],0)/3);if(Math.abs(m[1]-c[1])>H*.6||m[2]<c[2]||Math.abs(m[0]-c[0])<.15)continue;const bit=m[0]>c[0]?1:2,U=f.map(i=>V[i].uv.map(z=>z*G)),den=(U[1][1]-U[2][1])*(U[0][0]-U[2][0])+(U[2][0]-U[1][0])*(U[0][1]-U[2][1]);if(!den)continue;for(let y=Math.floor(Math.min(...U.map(u=>u[1])));y<=Math.max(...U.map(u=>u[1]));y++)for(let x=Math.floor(Math.min(...U.map(u=>u[0])));x<=Math.max(...U.map(u=>u[0]));x++){const r=((U[1][1]-U[2][1])*(x+.5-U[2][0])+(U[2][0]-U[1][0])*(y+.5-U[2][1]))/den,t=((U[2][1]-U[0][1])*(x+.5-U[2][0])+(U[0][0]-U[2][0])*(y+.5-U[2][1]))/den;if(r>=0&&t>=0&&r+t<=1&&x>=0&&y>=0&&x<G&&y<G)l[y*G+x]|=bit;}}
 let both=0;for(const b of l){if(b)on++;if(b===3)both++;}console.log('tekstura twarzy: pola',on,'wspolne dla obu stron',both);

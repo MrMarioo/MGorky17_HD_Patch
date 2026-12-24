@@ -1,4 +1,3 @@
-// Dekoder sprite'ow Gorky 17 (.spr "spr1"): wiersze RLE, piksele RGB565. node spr_dump.js <sprite.dat> <nazwa w archiwum> <out_prefix> [skala]
 const fs = require('fs'), zlib = require('zlib');
 const [datF, want, outP, scS] = process.argv.slice(2), SC = +(scS || 4);
 const b = fs.readFileSync(datF), n = b.readUInt32LE(0); let s = null;

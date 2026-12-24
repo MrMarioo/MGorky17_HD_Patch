@@ -1,4 +1,3 @@
-// test.exe plik.g17l okno.raw sx sy wynik.raw - jedno okno tla 640x480 RGB565 przez swiatlo na karcie, z pomiarem czasu
 #include <windows.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -22,7 +21,7 @@ static void figury(WORD* buf, int sx, int sy, int nowe) { float amb = (float)ato
             int o[3]; for (int k = 0; k < 3; k++) { float c = C[q[0]*3+k]*(1-u-v)+C[q[1]*3+k]*u+C[q[2]*3+k]*v; o[k] = (int)(min(c, 1.f) * 120); } buf[y*640+x] = (WORD)((o[0]>>3)<<11 | (o[1]>>2)<<5 | o[2]>>3); } }
     free(W); free(N); free(C); }
 int main(int ac, char** av) {
-    if (ac < 6) return 9; if (getenv("NAJPIERW")) { for (int r = 0; r < 3; r++) { if (!rt_init(getenv("NAJPIERW"))) return 7; rt_free(); } }   /* proba: inna plansza wczytana i zwolniona 3 razy */ if (getenv("OGIEN")) { const char* e = getenv("OGIEN"); for (int i = 0; i < RT_OG && e; i++) { RtDyn* o = &rt_og[i]; if (sscanf(e, "%f,%f,%f,%f", &o->P[0], &o->P[1], &o->P[2], &o->K) == 4) { o->M = .7f; o->R = 650; o->C[0] = 1; o->C[1] = .6f; o->C[2] = .25f; } e = strchr(e, ';'); if (e) e++; } }
+    if (ac < 6) return 9; if (getenv("NAJPIERW")) { for (int r = 0; r < 3; r++) { if (!rt_init(getenv("NAJPIERW"))) return 7; rt_free(); } }   if (getenv("OGIEN")) { const char* e = getenv("OGIEN"); for (int i = 0; i < RT_OG && e; i++) { RtDyn* o = &rt_og[i]; if (sscanf(e, "%f,%f,%f,%f", &o->P[0], &o->P[1], &o->P[2], &o->K) == 4) { o->M = .7f; o->R = 650; o->C[0] = 1; o->C[1] = .6f; o->C[2] = .25f; } e = strchr(e, ';'); if (e) e++; } }
     if (getenv("WYBUCH")) { float k = 1; sscanf(getenv("WYBUCH"), "%f,%f,%f,%f", &rt_flP[0], &rt_flP[1], &rt_flP[2], &k); rt_flK = k; rt_flM = 0.7f; rt_flR = 650; RT_FLC[0] = 1; RT_FLC[1] = .62f; RT_FLC[2] = .28f; } if (!(getenv("BLYSK") && sscanf(getenv("BLYSK"), "%f,%f,%f", &rt_flP[0], &rt_flP[1], &rt_flP[2]) == 3 ? (rt_flK = getenv("BLYSKM") ? (float)atof(getenv("BLYSKM")) : 1) : 0, rt_init(av[1]))) return 1; if (getenv("WYBUCH")) { float k = rt_flK; sscanf(getenv("WYBUCH"), "%f,%f,%f", &rt_flP[0], &rt_flP[1], &rt_flP[2]); rt_flK = k; }
     static WORD buf[640*480], src[640*480]; FILE* f = fopen(av[2], "rb"); if (!f || fread(src, 2, 640*480, f) != 640*480) return 2; fclose(f);
     if (ac == 7 && strstr(av[6], ".bin")) { FILE* m = fopen(av[6], "rb"); int h[6]; if (m && fread(h,4,6,m) == 6) { g_knv = h[3]; g_kni = h[4]; g_kv = malloc(g_knv*16); g_ki = malloc(g_kni*4); fread(g_kv,16,g_knv,m); fread(g_ki,4,g_kni,m); fread(rt.C,16,16,m); rt.nc = h[5]; if (getenv("TLO")) fread(src,2,640*480,m); fclose(m); } }

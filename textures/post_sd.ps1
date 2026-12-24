@@ -1,9 +1,8 @@
-# Obrobka wynikow SD: przywraca czarne (puste) obszary atlasu z oryginalu, zmniejsza do 512 i robi porownanie.
 param([string[]]$Names = @('haund','sfinks'), [string]$SdDir = (Join-Path $PSScriptRoot 'out'))
 Add-Type -AssemblyName System.Drawing
 $P = 'C:\Users\Mario\Documents\Gorky17_postacie'
 $dst = "$P\postacie_hd\SD_512"; New-Item -ItemType Directory -Force $dst, "$PSScriptRoot\porownanie" | Out-Null
-if (-not (Test-Path "$dst\owicz.png")) { Copy-Item "$P\postacie_hd\US_512\*.png" $dst }   # baza: UltraSharp 512
+if (-not (Test-Path "$dst\owicz.png")) { Copy-Item "$P\postacie_hd\US_512\*.png" $dst }
 
 function Get-Resized($img, $w, $h, $mode) {
   $b = New-Object System.Drawing.Bitmap $w, $h, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
@@ -23,7 +22,6 @@ foreach ($n in $Names) {
   [Runtime.InteropServices.Marshal]::Copy($ba, 0, $da.Scan0, $len); $a.UnlockBits($da); $m.UnlockBits($dm); $u.UnlockBits($du)
   $s = 512 / [Math]::Max($org.Width, $org.Height); $tw = [int]($org.Width * $s); $th = [int]($org.Height * $s)
   $fin = Get-Resized $a $tw $th 'HighQualityBicubic'; $fin.Save("$dst\$n.png", [System.Drawing.Imaging.ImageFormat]::Png)
-  # porownanie: UltraSharp | SD (srodkowy wycinek 512x512 z 1024)
   $c = New-Object System.Drawing.Bitmap 1032, 512; $g = [System.Drawing.Graphics]::FromImage($c); $g.Clear([System.Drawing.Color]::Magenta)
   $src = New-Object System.Drawing.Rectangle ([int]($w/4)), ([int]($h/4)), 512, 512
   $g.DrawImage($u, (New-Object System.Drawing.Rectangle 0, 0, 512, 512), $src, 'Pixel'); $g.DrawImage($a, (New-Object System.Drawing.Rectangle 520, 0, 512, 512), $src, 'Pixel'); $g.Dispose()

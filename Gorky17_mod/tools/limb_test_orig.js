@@ -1,6 +1,3 @@
-// node limb_test.js model.msh out.obj '{"arms":[[..kosci..],..],"legs":[[..],..]}' [kat ramion=60] [kat nog=35]
-// Proba w ruchu dla dowolnego modelu: ramiona w bok (poza T: w dol), nogi w wykroku. Os obrotu = srodek przejscia wag konczyna/tulow.
-// Wypisuje rozciagniete krawedzie (w skali wysokosci 30) i skoki wag. Zapisuje obj + obj.rest.obj
 const {readChunks,parseObject}=require('./msh_smooth.js'),fs=require('fs');const [inp,out,js,ka='60',kn='35']=process.argv.slice(2),L=JSON.parse(js);
 const c=readChunks(fs.readFileSync(inp)),ob=[];c.forEach((x,i)=>{if(x.type===4)ob.push(parseObject(x.raw,c[i+1].raw,c[i+2].raw,c[i+3].raw));});const use=ob.filter(o=>o.verts.length>30),big=use.reduce((a,b)=>a.verts.length>b.verts.length?a:b);
 let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const v of big.verts)v.p.forEach((x,k)=>{lo[k]=Math.min(lo[k],x);hi[k]=Math.max(hi[k],x);});const H=Math.max(hi[1]-lo[1],(hi[2]-lo[2])*.8),U=H/30;

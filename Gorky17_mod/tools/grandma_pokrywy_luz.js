@@ -1,5 +1,3 @@
-// node grandma_pokrywy_luz.js in.msh out.msh [f=0.45] - Grandma: pokrywy skrzydel (kosci 22-27) podnosza sie tylko w czesci f
-// (reszta wagi z najblizszego punktu ciala), zeby nie odslanialy rynny pod pokrywami (Meshy zostawil tam pusta skorupe).
 'use strict';const fs=require('fs'),{readChunks,parseObject,writeObject}=require('./msh_smooth.js');const[inp,out,ff='0.45']=process.argv.slice(2),F=+ff;
 const ch=readChunks(fs.readFileSync(inp)),at=ch.findIndex(c=>c.type===4),o=parseObject(ch[at].raw,ch[at+1].raw,ch[at+2].raw,ch[at+3].raw);
 const isW=v=>v.w.some(x=>x[0]>=22),body=o.verts.filter(v=>!isW(v)&&v.p[1]>12);let n=0;

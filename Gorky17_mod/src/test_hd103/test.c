@@ -1,4 +1,3 @@
-// test nakladki ostrych ikon na tym samym dgVoodoo co gra: test.exe okno|pelny 0|1 (0 = bez nakladki) zrzut.bmp
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_SECURE_NO_WARNINGS
 #define CINTERFACE
@@ -49,8 +48,8 @@ int main(int ac, char** av) {
         D3DTLVERTEX t[3]; memset(t, 0, sizeof t); float ph = n * .02f; t[0].sx = 40; t[0].sy = 300; t[1].sx = 330 + 20 * ph; t[1].sy = 40; t[2].sx = 600; t[2].sy = 440; for (int i = 0; i < 3; i++) { t[i].rhw = 1; t[i].color = i == 0 ? 0xFF503020 : i == 1 ? 0xFF305030 : 0xFF203060; }
         CK(IDirect3DDevice3_DrawPrimitive(dev, D3DPT_TRIANGLELIST, D3DFVF_TLVERTEX, t, 3, 0)); IDirect3DDevice3_EndScene(dev);
         for (int pass = 0; pass < 2; pass++) { memset(&d, 0, sizeof d); d.dwSize = sizeof d; CK(IDirectDrawSurface4_Lock(bk, NULL, &d, DDLOCK_WAIT, NULL)); t_base = d.lpSurface; t_pitch = d.lPitch; if (on) hd_lock(t_base, t_pitch);
-            if (!pass) { for (int i = 0; i < (int)NP; i++) { HdRec* r = on ? hd_before(SE[i], PL[i].x, PL[i].y, PL[i].f) : NULL; sprite(D[i], PL[i].f, PL[i].x, PL[i].y); if (r) hd_after(r); } }   // napis na ikonie w tym samym zamku
-            else rect(420 + n / 4, 275, 12, 18, 0xF81F);                                                                                                                       // kursor w osobnym zamku
+            if (!pass) { for (int i = 0; i < (int)NP; i++) { HdRec* r = on ? hd_before(SE[i], PL[i].x, PL[i].y, PL[i].f) : NULL; sprite(D[i], PL[i].f, PL[i].x, PL[i].y); if (r) hd_after(r); } }
+            else rect(420 + n / 4, 275, 12, 18, 0xF81F);
             if (on) hd_unlock(t_base, t_pitch); IDirectDrawSurface4_Unlock(bk, NULL); }
         if (on) hd_present();
         if (fs) CK(IDirectDrawSurface4_Flip(pr, NULL, DDFLIP_WAIT)); else { RECT s = {0, 0, 640, 480}; CK(IDirectDrawSurface4_Blt(pr, &r, bk, &s, DDBLT_WAIT, NULL)); }

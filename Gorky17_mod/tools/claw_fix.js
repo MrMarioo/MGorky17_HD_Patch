@@ -1,5 +1,4 @@
 // node claw_fix.js in.msh out.msh orig.msh '[{"claw":5,"arm":[3,4],"foreign":[6,7,8],"tip":[x,y,z]}]' [fade=0.6]
-// Szpon w calosci na swojej kosci (od lokcia do czubka, odleglosc po powierzchni), usuwa wagi drugiej reki. Nie zmienia ksztaltu.
 'use strict';const fs=require('fs');const {readChunks,parseObject,writeObject}=require('./msh_smooth.js');const [inp,out,orig,js,fd='0.6']=process.argv.slice(2),FD=+fd;
 const ch=readChunks(fs.readFileSync(inp)),ob=[];ch.forEach((x,i)=>{if(x.type===4)ob.push(parseObject(x.raw,ch[i+1].raw,ch[i+2].raw,ch[i+3].raw));});const m=ob.reduce((a,b)=>a.verts.length>b.verts.length?a:b);
 const J=readChunks(fs.readFileSync(orig)).find(x=>x.type===1).raw,joint=k=>[0,1,2].map(q=>J.readFloatLE(12+k*12+q*4));

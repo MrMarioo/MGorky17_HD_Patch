@@ -1,4 +1,3 @@
-# cala plansza heavy przed (test_stary.exe) i po (test.exe), cienie postaci z klatki gry
 Set-Location C:\Users\Mario\Documents\Gorky17_mod\swiatlo\gpu
 Remove-Item mz_*.raw, mz_*.png -ErrorAction SilentlyContinue
 Add-Type -A System.Drawing; $r=New-Object Drawing.Bitmap 960,1500; $g=[Drawing.Graphics]::FromImage($r); $g.Clear([Drawing.Color]::FromArgb(30,30,30)); $f=New-Object Drawing.Font 'Arial',18,([Drawing.FontStyle]::Bold); $y=30

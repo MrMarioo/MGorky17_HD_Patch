@@ -1,7 +1,5 @@
-// makieta ramek na zrzucie z gry: usuwa zielone wypelnienie (tlo planszy znane) i rysuje ramki ta sama geometria co siatka_ruch w g17mod.c
 const fs=require('fs'),L=require('../../tools/spr_lib.js'),t=fs.readFileSync('../../tools/g17tex.js','utf8'),rd=new Function('require',t.slice(0,t.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const S=rd('s.png'),B=rd('../tlo_heavy/o.png'),W=S.w,H=S.h;
-// pola (piksele zrzutu): kolumny co 213, wiersze co 150
 const X=[545,757,971,1183,1396,1609].map(x=>x-320),Y=[5,156,307,457,608,758,908];
 const T=[];const add=(r,cs)=>cs.forEach(c=>T.push([c,r]));add(1,[2]);add(2,[1,2,3]);add(3,[1,2,3,4]);add(4,[0,1,2,3]);add(5,[0,1,2]);
 let best=[1e18];const bg=(x,y,sx,sy,k)=>{const u=Math.min(B.w-1,Math.max(0,(x/3|0)+sx)),v=Math.min(B.h-1,Math.max(0,(y/3|0)+sy));return B.rgb[(v*B.w+u)*3+k];};

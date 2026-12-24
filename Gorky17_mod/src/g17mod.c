@@ -57,10 +57,10 @@ typedef FARPROC(WINAPI *GetProcAddress_t)(HMODULE, LPCSTR);
 static CreateFileA_t o_CreateFileA; static OpenFile_t o_OpenFile; static GetFileAttributesA_t o_GetFileAttributesA;
 static LoadLibraryA_t o_LoadLibraryA; static GetProcAddress_t o_GetProcAddress;
 
-static char g_level[64];   // plansza z ostatnio otwartego dat\<plansza>\sprite.dat (tlo walki)
+static char g_level[64];
 static void note_level(const char* n) {
     const char* a = n ? strstr(n, "dat\\") : NULL; if (!a) return; a += 4; const char* b = strchr(a, 0x5C);
-    if (!b || b - a <= 0 || b - a >= 63 || (_stricmp(b, "\\sprite.dat") && _stricmp(b, "\\other.dat"))) return; if (b - a == 6 && !_strnicmp(a, "common", 6)) return; if (b - a > 2 && b[-2] == 0x2E) return;   /* zapisy planszy (.s) */ memcpy(g_level, a, b - a); g_level[b - a] = 0;
+    if (!b || b - a <= 0 || b - a >= 63 || (_stricmp(b, "\\sprite.dat") && _stricmp(b, "\\other.dat"))) return; if (b - a == 6 && !_strnicmp(a, "common", 6)) return; if (b - a > 2 && b[-2] == 0x2E) return;   memcpy(g_level, a, b - a); g_level[b - a] = 0;
 }
 static HANDLE WINAPI h_CreateFileA(LPCSTR n, DWORD acc, DWORD sh, LPSECURITY_ATTRIBUTES sa, DWORD cd, DWORD fl, HANDLE t) {
     note_level(n);
@@ -408,9 +408,6 @@ static void __fastcall h_FaceNormals(BYTE* self) {
 #include "hdicon.h"
 typedef char (__cdecl *HdLock_t)(void**, DWORD*, char, char); typedef void (__cdecl *HdVoid_t)(void); typedef void (__fastcall *HdSpr_t)(BYTE*, void*, int, int, int, void*);
 static HdLock_t o_HdLock; static HdVoid_t o_HdUnlock, o_HdPresent; static HdSpr_t o_HdSpr; static BYTE* g_lk; static int g_lkp;
-// Resztki cienkich linii (kwadrat myszki, obrys pol): dgVoodoo po odblokowaniu przepisuje tylko piksele, ktorych wartosc 640x480 sie zmienila,
-// a linia grubosci 1/3 piksela gry bywa dla niego niewidoczna i zostaje az do przewiniecia. Przed wpisaniem tla (zamek z 0x420781) bufor
-// dostaje jednolity kolor, wiec cale tlo idzie na nowo. Proba: src\test_resztki (pelny ekran: 12022 -> 0 pikseli resztek).
 #include <intrin.h>
 static __declspec(noinline) void bufor_czysc(void) {
     static int zle, nl; DWORD* fw = HD_FW; if (zle || HD_SOFT || !fw || !fw[16]) return; void* dev = (void*)(ULONG_PTR)fw[16]; IDirectDrawSurface4* s = NULL;
@@ -419,7 +416,7 @@ static __declspec(noinline) void bufor_czysc(void) {
     if (!nl) { nl = 1; logf("BUFOR: czyszczenie przed tlem, hr 0x%08lX", hr); } if (FAILED(hr)) zle = 1;
 }
 static char __cdecl h_HdLock(void** b, DWORD* p, char c, char d) { if ((DWORD)(ULONG_PTR)_ReturnAddress() == 0x420786) bufor_czysc(); char r = o_HdLock(b, p, c, d); if (r && g_hd_on) { g_lk = (BYTE*)*b; g_lkp = (int)*p; hd_lock(g_lk, g_lkp); } return r; }
-static void hb_pre(void); static void hb_post(void);   // tlo HD (swiatlo\gpu\hdtlo.h)
+static void hb_pre(void); static void hb_post(void);
 static void __cdecl h_HdUnlock(void) { hb_pre(); if (g_hd_locked) hd_unlock(g_lk, g_lkp); o_HdUnlock(); hb_post(); }
 static void __cdecl h_HdPresent(void) { hd_present(); o_HdPresent(); }
 static void __fastcall h_HdSpr(BYTE* self, void* edx, int x, int y, int fr, void* src) { HdRec* r = hd_before(self, x, y, fr); o_HdSpr(self, edx, x, y, fr, src); if (r) hd_after(r); }
@@ -433,20 +430,15 @@ static void install_hdicons(void) {
     o_HdSpr = (HdSpr_t)inline_hook(0x41B870, s4, sizeof s4, (void*)h_HdSpr, "ikony-sprite");
 }
 
-// ---------- swiatlo na tle planszy, liczone na karcie (swiatlo\gpu\rtlib.h, rt.hlsl) ----------
-// Po narysowaniu tla (0x430720, do zablokowanego bufora 640x480 RGB565), przed postaciami i panelem.
-// Wlaczone tylko gdy jest mod\swiatlo\<plansza>.g17l; bledy karty wylaczaja je, gra rysuje wtedy zwykle tlo.
 #define rt_log logf
 #include "../swiatlo/gpu/rtlib.h"
 #include "kafle.h"
 #include "brzeg.h"
 #include "../swiatlo/gpu/hdtlo.h"
-static int g_f2, g_klat; static float g_f2b, g_f2p[3];   // strzal podpalajacy: czastka najblizej lufy; numer klatki
-static int g_next, g_ex_nf, g_ex_lufa, g_fl_lufa;   // lufa: ogien z lufy (effects\\chaingun): bez limitu 40 klatek
-// g_next: liczba tekstur w pamieci rozpoznanych (g_ext nizej)
+static int g_f2, g_klat; static float g_f2b, g_f2p[3];
+static int g_next, g_ex_nf, g_ex_lufa, g_fl_lufa;
 typedef void (__fastcall *RtBg_t)(void*, void*); static RtBg_t o_RtBg; static char g_rt_level[64]; static int g_rt_dead;
 static struct { DWORD n, t0; double ms; } g_rs; static int g_rs_tri;
-// bryly modeli z tej klatki (srodek 0x602120..28, promien 0x60212C): z nich cienie postaci w nastepnej klatce
 static float g_sph[16][4], g_sph_last[16][4]; static int g_nsph, g_nsph_last;
 typedef void (__cdecl *RtOmni_t)(void*); static RtOmni_t o_RtOmni;
 static int g_rt_first = -1;
@@ -454,22 +446,18 @@ static void __cdecl h_RtOmni(void* l) {
     const float* s = (const float*)0x602120; int i;
     if (s[3] >= 15 && s[3] <= 200) { for (i = 0; i < g_nsph; i++) if (!memcmp(g_sph[i], s, 16)) break; if (i == g_nsph && g_nsph < 16) memcpy(g_sph[g_nsph++], s, 16); }
     int n0 = *(int*)0x6039FC; o_RtOmni(l);
-    // lampa planszy zaslonieta od tego modelu (wg glebi tla): model dostaje wlasna, przyciemniona kopie swiatla w liscie aktywnych (0x603A00)
     if (rt.on && rt.dep && g_rt_first >= 0 && *(int*)0x6039FC == n0 + 1 && n0 >= 0 && n0 < 256) { int idx = (int)(((BYTE*)l - (BYTE*)0x612A00) / 0x30) - g_rt_first;
-        if (idx >= 0 && idx < rt.nl && ((BYTE*)l - (BYTE*)0x612A00) % 0x30 == 0) { float v = rt_model(idx, s); if (v < 0.004f) *(int*)0x6039FC = n0;   /* nie swieci na ten model: poza lista */ else { static float pool[512][12]; static int pi; float* c = pool[pi++ & 511]; memcpy(c, l, 0x30); c[3] *= v; c[4] *= v; c[5] *= v; ((void**)0x603A00)[n0] = c; } } }
-    // swiatlo blysku/ognia: gra sama go nie wybiera dla modeli (miejsce dopisane z zasiegiem 1), wiec dokladamy je do listy modelu, gdy model jest w zasiegu
+        if (idx >= 0 && idx < rt.nl && ((BYTE*)l - (BYTE*)0x612A00) % 0x30 == 0) { float v = rt_model(idx, s); if (v < 0.004f) *(int*)0x6039FC = n0;   else { static float pool[512][12]; static int pi; float* c = pool[pi++ & 511]; memcpy(c, l, 0x30); c[3] *= v; c[4] *= v; c[5] *= v; ((void**)0x603A00)[n0] = c; } } }
     for (int di = 0; di <= RT_OG; di++) { static int w; RtDyn dy; if (w || !rt.on || g_rt_first < 0) break; dy = rt_dyn(di); if (dy.K > 0.02f && *(int*)0x6039FC < 250) { BYTE* fs_ = (BYTE*)0x612A00 + (g_rt_first + rt.nl + di) * 0x30; int n1 = *(int*)0x6039FC, j;
         for (j = 0; j < n1; j++) if (((void**)0x603A00)[j] == fs_) break;
         float ex = s[0] - dy.P[0], ey = s[1] - dy.P[1], ez = s[2] - dy.P[2], R = dy.R + s[3];
         if (j == n1 && (void*)fs_ != l && ex*ex + ey*ey + ez*ez < R*R) { w = 1; o_RtOmni(fs_); w = 0; static int nlog; if (nlog++ < 20) logf("BLYSK: swiatlo dla modelu (%.0f %.0f %.0f), lista %d -> %d", s[0], s[1], s[2], n1, *(int*)0x6039FC); } } }
 }
-// lampy planszy dopisane do swiatel punktowych gry (0x612A00 co 0x30, liczba 0x61EA00): oswietlaja postacie
 static void rt_hook_dev(void);
-// luski: wyrzucane przy kazdym strzale (blysku), fizyka w swiecie gry, rysowane przez Direct3D gry przed pierwszym modelem (test glebi tla i modeli)
 typedef struct { float p[3], v[3], a, w, t; int on; } Luska;
 static Luska g_lu[96]; static int g_lu_i, g_lu_drawn; static unsigned g_lu_r = 12345;
 static float lu_rnd(void) { g_lu_r = g_lu_r * 1103515245u + 12345u; return ((g_lu_r >> 8) & 0xFFFF) / 65535.f; }
-static float lu_sin(float x) { int k = (int)(x / 6.2831853f); x -= k * 6.2831853f; if (x < 0) x += 6.2831853f; if (x > 3.1415927f) x -= 6.2831853f;   // -pi..pi, wielomian (bez math.h)
+static float lu_sin(float x) { int k = (int)(x / 6.2831853f); x -= k * 6.2831853f; if (x < 0) x += 6.2831853f; if (x > 3.1415927f) x -= 6.2831853f;
     float s = 1.27323954f * x - 0.405284735f * x * (x < 0 ? -x : x); return 0.225f * (s * (s < 0 ? -s : s) - s) + s; }
 static float lu_cos(float x) { return lu_sin(x + 1.5707963f); }
 static void lu_spawn(const float* P) { Luska* L = &g_lu[g_lu_i++ % 96]; float an = lu_rnd() * 6.2832f, sp = 70 + lu_rnd() * 70; memset(L, 0, sizeof *L); memcpy(L->p, P, 12);
@@ -478,7 +466,6 @@ static void lu_step(float dt) {
     for (int i = 0; i < 96; i++) { Luska* L = &g_lu[i]; if (!L->on) continue; L->t += dt; if (L->t > 8) { L->on = 0; continue; }
         L->v[2] -= 900 * dt; for (int k = 0; k < 3; k++) L->p[k] += L->v[k] * dt; L->a += L->w * dt;
         if (L->p[2] < rt.gz + 1) { L->p[2] = rt.gz + 1; if (L->v[2] < -25) { L->v[2] = -L->v[2] * 0.35f; L->v[0] *= 0.55f; L->v[1] *= 0.55f; L->w *= 0.6f; } else { L->v[2] = 0; L->v[0] *= 0.8f; L->v[1] *= 0.8f; L->w *= 0.8f; } } } }
-// trojkaty w jednym kolorze, bez tekstury, ze stanami gry przywroconymi po rysowaniu (luski, ramki pol)
 static __declspec(noinline) HRESULT rysuj_kolor(IDirect3DDevice3* dev, void* V, int n) {
     static const DWORD rs[][2] = { {D3DRENDERSTATE_ZWRITEENABLE, 0}, {D3DRENDERSTATE_ALPHABLENDENABLE, 1}, {D3DRENDERSTATE_SRCBLEND, D3DBLEND_SRCALPHA}, {D3DRENDERSTATE_DESTBLEND, D3DBLEND_INVSRCALPHA}, {D3DRENDERSTATE_CULLMODE, D3DCULL_NONE}, {D3DRENDERSTATE_ALPHATESTENABLE, 0}, {D3DRENDERSTATE_FOGENABLE, 0}, {D3DRENDERSTATE_SPECULARENABLE, 0} };
     static const DWORD ts[][3] = { {0, D3DTSS_COLOROP, D3DTOP_SELECTARG1}, {0, D3DTSS_COLORARG1, D3DTA_DIFFUSE}, {0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1}, {0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE}, {1, D3DTSS_COLOROP, D3DTOP_DISABLE}, {1, D3DTSS_ALPHAOP, D3DTOP_DISABLE} };
@@ -498,7 +485,7 @@ static void lu_draw(void* dv) {
         for (int k = 0; k < 3; k++) { A[k] = L->p[k] - d[k]; B[k] = L->p[k] + d[k]; C[k] = L->p[k]; } C[2] += 0.55f; rt_proj(A, a); rt_proj(B, b); rt_proj(L->p, c); float cz[3]; rt_proj(C, cz);
         float hw = cz[1] - c[1]; if (hw < 0) hw = -hw; if (hw < 0.45f) hw = 0.45f; float ex = b[0] - a[0], ey = b[1] - a[1], el = rt_sqrt(ex * ex + ey * ey) + 1e-3f; float nx = -ey / el * hw, ny = ex / el * hw;
         float z = rt.orto ? (0.70711f * (L->p[2] - rt.gz) - rt.oz[1]) / rt.oz[0] : -c[2]; if (z <= 0.001f || (rt.orto && z >= 0.999f)) continue; int px = (int)c[0] - sx, py = (int)c[1] - sy; if (px < 0 || py < 0 || px >= 640 || py >= 480) continue;
-        DWORD K = rt_K[py * 640 + px]; float kr = ((K >> 16) & 255) / 127.5f, kg = ((K >> 8) & 255) / 127.5f, kb = (K & 255) / 127.5f;   // swiatlo w tym miejscu (K/2)
+        DWORD K = rt_K[py * 640 + px]; float kr = ((K >> 16) & 255) / 127.5f, kg = ((K >> 8) & 255) / 127.5f, kb = (K & 255) / 127.5f;
         float fade = L->t > 7 ? 8 - L->t : 1; int R = (int)(235 * (0.18f + kr)), G = (int)(185 * (0.18f + kg)), Bc = (int)(85 * (0.18f + kb)); if (R > 255) R = 255; if (G > 255) G = 255; if (Bc > 255) Bc = 255;
         DWORD col = ((DWORD)(255 * fade) << 24) | (R << 16) | (G << 8) | Bc; float q[4][2] = { {a[0] + nx, a[1] + ny}, {b[0] + nx, b[1] + ny}, {b[0] - nx, b[1] - ny}, {a[0] - nx, a[1] - ny} }; static const int ix[6] = {0, 1, 2, 0, 2, 3};
         for (int j = 0; j < 6; j++) { V[n].x = q[ix[j]][0] - sx; V[n].y = q[ix[j]][1] - sy; V[n].z = z; V[n].rhw = rt.orto ? 1 : 1 / z; V[n].c = col; n++; } }
@@ -507,7 +494,6 @@ static void lu_draw(void* dv) {
     static int nl; if (nl < 3) { nl++; logf("LUSKI: rysowane %d, hr 0x%08lX", n / 6, hr); }
 }
 static float g_fl_s[3]; static int g_fl_n;
-// ognie zebrane w klatce: skupiska czesci blizej niz OG_BLISKO (swiat), kazde = osobne swiatlo
 #define OG_BLISKO 110.f
 typedef struct { float s[3], w, k, c[3]; int n; } OgSk; static OgSk g_og[8]; static int g_ogn;
 static void og_dodaj(const float* P, float k, const float* c) { int i; float w = k + 1e-3f; for (i = 0; i < g_ogn; i++) { float d = 0; for (int j = 0; j < 3; j++) { float e = g_og[i].s[j] / g_og[i].w - P[j]; d += e * e; } if (d < OG_BLISKO * OG_BLISKO) break; }
@@ -516,22 +502,21 @@ static void og_klatka(void) {   // skupiska -> swiatla rt_og: to samo miejsce tr
     int uz[8] = {0}, ma[RT_OG] = {0};
     for (int pas = 0; pas < 2; pas++) for (int s = 0; s < RT_OG; s++) { RtDyn* L = &rt_og[s]; int b = -1; float bd = pas ? -1 : 200.f * 200.f; if (ma[s] || (!pas && L->K <= 0.02f)) continue;
         for (int i = 0; i < g_ogn; i++) { if (uz[i]) continue; if (pas) { float q = g_og[i].k * (1 + g_og[i].n * .1f); if (q > bd) { bd = q; b = i; } } else { float d = 0; for (int j = 0; j < 3; j++) { float e = g_og[i].s[j] / g_og[i].w - L->P[j]; d += e * e; } if (d < bd) { bd = d; b = i; } } }
-        if (b < 0) continue; if (pas && L->K > 0.3f) continue;   // jeszcze swieci po poprzednim ogniu
+        if (b < 0) continue; if (pas && L->K > 0.3f) continue;
         OgSk* o = &g_og[b]; uz[b] = 1; ma[s] = 1; int m = o->n > 7 ? 6 : o->n - 1; for (int j = 0; j < 3; j++) { float p = o->s[j] / o->w; if (j == 2 && p < rt.gz + 25) p = rt.gz + 25; L->P[j] = pas ? p : L->P[j] * .4f + p * .6f; }
-        L->K = o->k * (1 + .12f * m); L->M = .7f; L->R = 650; memcpy(L->C, o->c, 12);   // wiecej czesci (struga z miotacza) = jasniej
+        L->K = o->k * (1 + .12f * m); L->M = .7f; L->R = 650; memcpy(L->C, o->c, 12);
         static int nl; if (nl < 60 && (pas || nl < 10)) { nl++; logf("OGIEN: swiatlo %d, sila %.2f, czesci %d, swiat %.0f %.0f %.0f", s, L->K, o->n, L->P[0], L->P[1], L->P[2]); } }
     for (int s = 0; s < RT_OG; s++) if (!ma[s]) rt_og[s].K *= 0.78f;
-    { float sum = 0; for (int s = 0; s < RT_OG; s++) sum += rt_og[s].K; if (sum > 1.15f) for (int s = 0; s < RT_OG; s++) rt_og[s].K *= 1.15f / sum; }   // kilka ogni naraz: razem nie przepalaja obrazu
+    { float sum = 0; for (int s = 0; s < RT_OG; s++) sum += rt_og[s].K; if (sum > 1.15f) for (int s = 0; s < RT_OG; s++) rt_og[s].K *= 1.15f / sum; }
     g_ogn = 0; }
-   // wybuchy (tekstury ognia) zebrane w klatce: srodek wazony sila, najwieksza sila, kolor   // efekty addytywne zebrane w klatce (suma ekranu x,y i z)
 static void rt_add_omni(void) {
     int* n = (int*)0x61EA00; BYTE* t = (BYTE*)0x612A00; int k = 0;
-    if (g_rt_first >= 0 && *n == g_rt_first + rt.nl + 1 + RT_OG && !memcmp(t + g_rt_first * 0x30 + 0x20, rt.L[0].p, 12)) return;   // juz sa
+    if (g_rt_first >= 0 && *n == g_rt_first + rt.nl + 1 + RT_OG && !memcmp(t + g_rt_first * 0x30 + 0x20, rt.L[0].p, 12)) return;
     if (*n < 0 || *n + rt.nl + 1 + RT_OG > 0x400) return; g_rt_first = *n;
     for (int l = 0; l < rt.nl; l++, k++) { float* o = (float*)(t + (g_rt_first + l) * 0x30); RtLight* L = &rt.L[l]; memset(o, 0, 0x30);
-        float mx = L->c[0] > L->c[1] ? L->c[0] : L->c[1]; if (L->c[2] > mx) mx = L->c[2]; float s = (L->m > 8 ? 1.f : L->m / 8.f) / mx * 0.9f;   // (bylo 1.6, przygaszone razem z tlem) mocniej niz kolor, zeby lampy wyraznie rozjasnialy postacie
+        float mx = L->c[0] > L->c[1] ? L->c[0] : L->c[1]; if (L->c[2] > mx) mx = L->c[2]; float s = (L->m > 8 ? 1.f : L->m / 8.f) / mx * 0.9f;
         for (int j = 0; j < 3; j++) { o[3 + j] = L->c[j] * s; o[8 + j] = L->p[j]; } o[11] = L->r; }
-    for (int i = 0; i <= RT_OG; i++) { float* o = (float*)(t + (g_rt_first + k) * 0x30); memset(o, 0, 0x30); o[11] = 1; k++; }   // miejsce na blysk (kolor 0, ustawiany co klatke)
+    for (int i = 0; i <= RT_OG; i++) { float* o = (float*)(t + (g_rt_first + k) * 0x30); memset(o, 0, 0x30); o[11] = 1; k++; }
     *n = g_rt_first + k; logf("SWIATLO: lampy dla postaci: swiatel gry %d -> %d", g_rt_first, *n);
 }
 static void __fastcall h_RtBg(void* self, void* edx) {
@@ -539,30 +524,30 @@ static void __fastcall h_RtBg(void* self, void* edx) {
     o_RtBg(self, edx);
     if (HD_SOFT) return; rt_hook_dev();
     if (g_rt_dead || !g_level[0]) return;
-    if (strcmp(g_rt_level, g_level)) {   // inna plansza: wczytaj jej plik albo wylacz
+    if (strcmp(g_rt_level, g_level)) {
         strcpy(g_rt_level, g_level); char p[MAX_PATH]; _snprintf(p, MAX_PATH, "%smod\\swiatlo\\%s.g17l", g_dir, g_level);
         rt.on = 0; if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) { logf("SWIATLO: plansza %s bez pliku, zwykle tlo", g_level); hb_free(); return; }
-        rt_free(); g_rt_first = -1; hb_free(); g_next = 0; memset(rt_og, 0, sizeof rt_og); g_ogn = 0;   // kazda plansza ze swiatlem wczytywana od nowa (dawniej tylko pierwsza na uruchomienie)
+        rt_free(); g_rt_first = -1; hb_free(); g_next = 0; memset(rt_og, 0, sizeof rt_og); g_ogn = 0;
         if (rt_init(p)) { _snprintf(p, MAX_PATH, "%smod\\swiatlo\\%s.g17h", g_dir, g_level); hb_load(p); } else rt_free();
     }
     rt.nc = g_nsph; memcpy(rt.C, g_sph, sizeof rt.C); memcpy(g_sph_last, g_sph, sizeof g_sph_last); g_nsph_last = g_nsph; g_nsph = 0;
     rt_hook_dev();
     if (rt.on) rt_add_omni();
-    if (rt.on) {   // blysk: efekty addytywne z poprzedniej klatki -> swiatlo; potem gasnie
+    if (rt.on) {
         static int ciag, przerwa = 99, f2p = 99; int nowy = 0; g_klat++;
-        if (g_f2) { if (f2p >= 10) lu_spawn(g_f2p); f2p = 0; g_f2 = 0; } else f2p++;   // strzal podpalajacy tez wyrzuca luske
-        if (g_fl_n) { int nst = ciag == 0 && przerwa >= 3; przerwa = 0; ciag++; if (ciag < 40 || g_fl_lufa) { nowy = 1; float w = 1.f / g_fl_n; float P[3]; rt_unproj(g_fl_s[0] * w, g_fl_s[1] * w, rt_hwzc(g_fl_s[2] * w, g_fl_s[0] * w, g_fl_s[1] * w), P); if (rt_flK < 0.3f) { static int nlog; if (nlog++ < 30) logf("BLYSK: efekt %d czesci, ekran %.0f,%.0f, swiat %.0f %.0f %.0f", g_fl_n, g_fl_s[0] * w - *(int*)0x54C068, g_fl_s[1] * w - *(int*)0x54C06C, P[0], P[1], P[2]); } memcpy(rt_flP, P, 12); if (nst || (g_fl_lufa && ciag % 8 == 0)) lu_spawn(P);   /* nst: nowy strzal, takze zaraz po poprzednim (dawniej dopiero, gdy blysk zgasl) */   /* seria: luska co 8 klatek */ rt_flK = 1; if (g_fl_lufa && ciag > 4) rt_flK = (ciag / 3) % 2 ? 0.38f : 0.5f;   /* seria miga, pojedynczy strzal bez zmian */ if (ciag == 41) { static int nlog; if (nlog++ < 10) logf("BLYSK: dluga seria z lufy, swieci dalej"); } } } else { przerwa++; if (ciag > 4) { static int nlog; if (nlog++ < 20) logf("BLYSK: koniec, trwal %d klatek", ciag); } ciag = 0; }
+        if (g_f2) { if (f2p >= 10) lu_spawn(g_f2p); f2p = 0; g_f2 = 0; } else f2p++;
+        if (g_fl_n) { int nst = ciag == 0 && przerwa >= 3; przerwa = 0; ciag++; if (ciag < 40 || g_fl_lufa) { nowy = 1; float w = 1.f / g_fl_n; float P[3]; rt_unproj(g_fl_s[0] * w, g_fl_s[1] * w, rt_hwzc(g_fl_s[2] * w, g_fl_s[0] * w, g_fl_s[1] * w), P); if (rt_flK < 0.3f) { static int nlog; if (nlog++ < 30) logf("BLYSK: efekt %d czesci, ekran %.0f,%.0f, swiat %.0f %.0f %.0f", g_fl_n, g_fl_s[0] * w - *(int*)0x54C068, g_fl_s[1] * w - *(int*)0x54C06C, P[0], P[1], P[2]); } memcpy(rt_flP, P, 12); if (nst || (g_fl_lufa && ciag % 8 == 0)) lu_spawn(P);   rt_flK = 1; if (g_fl_lufa && ciag > 4) rt_flK = (ciag / 3) % 2 ? 0.38f : 0.5f;   if (ciag == 41) { static int nlog; if (nlog++ < 10) logf("BLYSK: dluga seria z lufy, swieci dalej"); } } } else { przerwa++; if (ciag > 4) { static int nlog; if (nlog++ < 20) logf("BLYSK: koniec, trwal %d klatek", ciag); } ciag = 0; }
         { static DWORD t0; DWORD t = GetTickCount(); float dt = t0 ? (t - t0) / 1000.f : 0; t0 = t; if (dt > 0.05f) dt = 0.05f; lu_step(dt); g_lu_drawn = 0; }
-        if (nowy) { rt_flM = 1.6f; rt_flR = 1300; RT_FLC[0] = 1; RT_FLC[1] = .72f; RT_FLC[2] = .42f; }   // nowy blysk ze strzalu
-        if (!nowy) rt_flK *= 0.78f;   // gasnie tez przy efekcie ciaglym (dawniej swiecil bez konca na pelnej mocy)
+        if (nowy) { rt_flM = 1.6f; rt_flR = 1300; RT_FLC[0] = 1; RT_FLC[1] = .72f; RT_FLC[2] = .42f; }
+        if (!nowy) rt_flK *= 0.78f;
         g_fl_n = 0; g_fl_lufa = 0; g_fl_s[0] = g_fl_s[1] = g_fl_s[2] = 0;
         og_klatka();
         if (g_rt_first >= 0) for (int di = 0; di <= RT_OG; di++) { RtDyn dy = rt_dyn(di); float* o = (float*)((BYTE*)0x612A00 + (g_rt_first + rt.nl + di) * 0x30); float k = dy.K > 0.02f ? dy.K : 0; for (int j = 0; j < 3; j++) { o[3 + j] = dy.C[j] * 3.5f * k * dy.M; o[8 + j] = dy.P[j]; } o[11] = k > 0 ? dy.R : 1; } }
-    {   // swiatlo otoczenia modeli (0x602164, RGB) slabsze przy lampach planszy: postacie w cieniu ciemniejsze, w swietle lamp jasne
+    {
         static float org[3], set[3]; static int have; float* A = (float*)0x602164;
-        if (rt.on) { if (!have || memcmp(A, set, 12)) { memcpy(org, A, 12); have = 1; logf("SWIATLO: otoczenie modeli %.3f %.3f %.3f -> x%.2f", org[0], org[1], org[2], 0.35f * rt.ot); } for (int k = 0; k < 3; k++) set[k] = org[k] * 0.35f * rt.ot;   /* rt.ot: ciemniejsze otoczenie planszy (G17L v3) */ memcpy(A, set, 12); }
+        if (rt.on) { if (!have || memcmp(A, set, 12)) { memcpy(org, A, 12); have = 1; logf("SWIATLO: otoczenie modeli %.3f %.3f %.3f -> x%.2f", org[0], org[1], org[2], 0.35f * rt.ot); } for (int k = 0; k < 3; k++) set[k] = org[k] * 0.35f * rt.ot;   memcpy(A, set, 12); }
         else if (have) { if (!memcmp(A, set, 12)) memcpy(A, org, 12); have = 0; } }
-    {   // swiatlo kierunkowe modeli (0x60217C, RGB) x kd planszy (G17L v4): strona postaci odwrocona od lamp ciemna
+    {
         static float org[3], set[3]; static int have; float* A = (float*)0x60217C;
         if (rt.on && rt.kd != 1) { if (!have || memcmp(A, set, 12)) { memcpy(org, A, 12); have = 1; logf("SWIATLO: kierunkowe modeli %.3f %.3f %.3f -> x%.2f", org[0], org[1], org[2], rt.kd); } for (int k = 0; k < 3; k++) set[k] = org[k] * rt.kd; memcpy(A, set, 12); }
         else if (have) { if (!memcmp(A, set, 12)) memcpy(A, org, 12); have = 0; } }
@@ -570,7 +555,7 @@ static void __fastcall h_RtBg(void* self, void* edx) {
     DWORD* fw = HD_FW; BYTE* buf = *(BYTE**)0x53D574; int pitch = *(int*)0x53D570;
     if (!rt.on || !fw || fw[2] != 640 || fw[3] != 480 || !buf || pitch < 1280 || *(int*)0x54C078 != rt.w || *(int*)0x54C07C != rt.h) return;
     LARGE_INTEGER q, a, b; QueryPerformanceFrequency(&q); QueryPerformanceCounter(&a);
-    { static DWORD t0; static int done; if (!t0) t0 = GetTickCount(); if (!done && rt.mesh && rt.ni > 3000 && GetTickCount() - t0 > 8000) { done = 1;   // jednorazowy zapis klatki do sprawdzenia cieni poza gra
+    { static DWORD t0; static int done; if (!t0) t0 = GetTickCount(); if (!done && rt.mesh && rt.ni > 3000 && GetTickCount() - t0 > 8000) { done = 1;
         char p[MAX_PATH]; _snprintf(p, MAX_PATH, "%smod\\swiatlo\\klatka.bin", g_dir); FILE* f = fopen(p, "wb");
         if (f) { int h[6] = {0x4B4C4B31, *(int*)0x54C068, *(int*)0x54C06C, rt.nv, rt.ni, g_nsph_last}; fwrite(h, 4, 6, f); fwrite(rt.mv, 16, rt.nv, f); fwrite(rt.mi, 4, rt.ni, f); fwrite(g_sph_last, 16, 16, f);
             for (int y = 0; y < 480; y++) fwrite(buf + y * pitch, 2, 640, f); fclose(f); logf("SWIATLO: zapisana klatka do sprawdzenia: trojkatow %d, przewiniecie %d,%d", rt.ni / 3, *(int*)0x54C068, *(int*)0x54C06C); } } }
@@ -579,7 +564,6 @@ static void __fastcall h_RtBg(void* self, void* edx) {
     QueryPerformanceCounter(&b); g_rs.ms += (b.QuadPart - a.QuadPart) * 1000.0 / q.QuadPart; g_rs.n++;
     DWORD t = GetTickCount(); if (!g_rs.t0) g_rs.t0 = t; if (t - g_rs.t0 >= 5000) { logf("SWIATLO: 5 s: klatek %lu, srednio %.2f ms, przewiniecie %d,%d, postaci %d, trojkatow postaci %d, do map cieni %d z %d", g_rs.n, g_rs.ms / g_rs.n, *(int*)0x54C068, *(int*)0x54C06C, rt.nc, g_rs_tri, rt_dr, rt_drw); for (int i = 0; i < rt.nc; i++) logf("SWIATLO:   bryla %.0f,%.0f,%.0f r %.0f", rt.C[i][0], rt.C[i][1], rt.C[i][2], rt.C[i][3]); g_rs.n = 0; g_rs.ms = 0; g_rs.t0 = t; }
 }
-// rysowanie modeli przez Direct3D: na razie tylko probki do logu (do przeliczenia wierzcholkow ekranu na swiat gry)
 typedef HRESULT (STDMETHODCALLTYPE *RtDP_t)(void*, DWORD, DWORD, void*, DWORD, DWORD);
 typedef HRESULT (STDMETHODCALLTYPE *RtDIP_t)(void*, DWORD, DWORD, void*, DWORD, WORD*, DWORD, DWORD);
 typedef HRESULT (STDMETHODCALLTYPE *RtVB_t)(void*, DWORD, void*, DWORD, DWORD, DWORD);
@@ -587,11 +571,10 @@ typedef HRESULT (STDMETHODCALLTYPE *RtIVB_t)(void*, DWORD, void*, WORD*, DWORD, 
 static RtDP_t o_RtDP; static RtDIP_t o_RtDIP; static RtVB_t o_RtVB; static RtIVB_t o_RtIVB; static int g_dlog, g_dvb;
 static void rt_dsample(const char* k, DWORD pt, DWORD fvf, const float* v, DWORD n, DWORD ni);
 static int rt_stride(DWORD fvf) { return 16 + ((fvf & 0x40) ? 4 : 0) + ((fvf & 0x80) ? 4 : 0) + ((fvf >> 8) & 0xF) * 8; }
-// trojkaty modeli do map cieni: tylko 3D (rhw != 1), lista trojkatow
 static void rt_capture(DWORD pt, DWORD fvf, const BYTE* v, DWORD n, const WORD* ix, DWORD ni) {
     if (!rt.on || !rt.mesh || pt != 4 || (fvf & 0xE) != 0x4 || !v || !ix || ni < 3) return; int st = rt_stride(fvf);
-    if (((const float*)v)[3] == 1.0f && !(rt.orto && ((const float*)v)[2] > 0.01f && ((const float*)v)[2] < 0.99f)) return;   // rzut rownolegly: rhw zawsze 1, modele maja z 0.45..0.49
-    if (rt.orto) {   // rzut rownolegly: glebia z wzgledem srodka bryly modelu (0x602120): oz0*z + oz1 = glebokosc wzgledem punktu ziemi pod modelem (sprawdzone na klatka_hv.bin: stopy 0..9, glowy ok. 145)
+    if (((const float*)v)[3] == 1.0f && !(rt.orto && ((const float*)v)[2] > 0.01f && ((const float*)v)[2] < 0.99f)) return;
+    if (rt.orto) {
         const float* s = (const float*)0x602120; if (s[3] < 15 || s[3] > 200) return; float P[3];         rt_proj(s, P); rt.mz[0] = rt.oz[0]; rt.mz[1] = P[2] + rt.oz[1] - 0.70711f * (s[2] - rt.gz); }
     rt_mesh_add(v, st, n, ix, ni, *(int*)0x54C068, *(int*)0x54C06C);
 }
@@ -601,13 +584,11 @@ static void rt_dsample(const char* k, DWORD pt, DWORD fvf, const float* v, DWORD
     logf("SWIATLO: %s typ %lu fvf %lX wierzch %lu indeksow %lu krok %d | v0 %.2f %.2f %.5f %.5f | z %.5f..%.5f rhw %.4f..%.4f | bryl %d: %.0f %.0f %.0f r%.0f", k, pt, fvf, n, ni, st, v[0], v[1], v[2], v[3], a, b, ra, rb, g_nsph, g_nsph ? g_sph[g_nsph-1][0] : 0, g_nsph ? g_sph[g_nsph-1][1] : 0, g_nsph ? g_sph[g_nsph-1][2] : 0, g_nsph ? g_sph[g_nsph-1][3] : 0);
 }
 static void ex_seen(void* d, DWORD fvf, void* v, DWORD n, int ab, const char* droga);
-static HRESULT STDMETHODCALLTYPE h_RtDP(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, DWORD f) { rt_dsample("DP", pt, fvf, (float*)v, n, 0); if (rt.on) { typedef HRESULT (STDMETHODCALLTYPE *GRS)(void*, DWORD, DWORD*); DWORD ab = 0; ((GRS)(*(void***)d)[21])(d, 27, &ab); ex_seen(d, fvf, v, n, ab, "DP"); }   /* pojedyncze obrazki: dawniej ogien tedy nie dawal swiatla */ return o_RtDP(d, pt, fvf, v, n, f); }
-// obszar ruchu (polprzezroczyste pola z dwoch trojkatow): lekkie wypelnienie + cienkie linie brzegow, jak siatka w Heroes 3
+static HRESULT STDMETHODCALLTYPE h_RtDP(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, DWORD f) { rt_dsample("DP", pt, fvf, (float*)v, n, 0); if (rt.on) { typedef HRESULT (STDMETHODCALLTYPE *GRS)(void*, DWORD, DWORD*); DWORD ab = 0; ((GRS)(*(void***)d)[21])(d, 27, &ab); ex_seen(d, fvf, v, n, ab, "DP"); }   return o_RtDP(d, pt, fvf, v, n, f); }
 #define SIATKA_FILL 0.12f
 static BYTE g_sv[65536 * 40]; static WORD g_sl[65536 * 4];
-#define SIATKA_LEKKA 0.62f   // 0 = wlasna kratka; inaczej mnoznik przezroczystosci domyslnej siatki gry
-#define SIATKA_OBRYS 1   // 0 = domyslne zielone wypelnienie gry
-// pole ruchu (jedno pole = jedno wywolanie, kolor zielony)
+#define SIATKA_LEKKA 0.62f
+#define SIATKA_OBRYS 1
 static __declspec(noinline) int siatka_ruch(void* dv, DWORD fvf, const BYTE* v, const WORD* ix, DWORD ni) {
     if (!SIATKA_OBRYS || ni != 6) return 0; int st = rt_stride(fvf); const float* p[4] = {(const float*)(v + ix[0] * st), (const float*)(v + ix[1] * st), (const float*)(v + ix[2] * st), (const float*)(v + ix[5] * st)};
     for (int i = 0; i < 4; i++) { const BYTE* q = (const BYTE*)p[i] + 16; if (q[1] < 8 || q[1] * 2 < q[0] * 3 || q[1] * 2 < q[2] * 3) return 0; }
@@ -616,12 +597,11 @@ static __declspec(noinline) int siatka_ruch(void* dv, DWORD fvf, const BYTE* v, 
     static KfV V[KF_NV]; int n = kf_pole(p, *(int*)0x54C068, *(int*)0x54C06C, V); if (!n) return 1;
     HRESULT hr = rysuj_kolor((IDirect3DDevice3*)dv, V, n); static int nl; if (nl < 3) { nl++; logf("SIATKA: obrys pol ruchu, pol %d, wierzch %d, z %.4f rhw %.4f, hr 0x%08lX", kf_nl, n, p[0][2], p[0][3], hr); } return hr == S_OK;
 }
-// rzut rownolegly (rhw 1): pole = plaski prostokat na ziemi (z ok. 0,49) ok. 71x50 rowno z ekranem, dowolnie podzielony na trojkaty, przy krawedzi ekranu uciety
 static __declspec(noinline) int siatka_orto(void* d, DWORD fvf, const BYTE* v, DWORD n, const WORD* ix, DWORD ni) {
     if (ni < 3 || ni > 18 || ni % 3 || !(fvf & 0x40)) return 0; int st = rt_stride(fvf); float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f, kr = 0; int sr = 0, sg = 0, sb = 0; const char* zle = NULL;
     for (DWORD i = 0; i < ni; i++) { if (ix[i] >= n) return 0; const float* p = (const float*)(v + ix[i] * st); const BYTE* q = (const BYTE*)p + 16; if (p[3] != 1.0f) return 0; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; if (p[2] < z0) z0 = p[2]; if (p[2] > z1) z1 = p[2]; sb += q[0]; sg += q[1]; sr += q[2]; }
-    float w = x1 - x0, h = y1 - y0; if (sg * 2 < sr * 3 || sg * 2 < sb * 3 || sg < 8 * (int)ni || w < .01f || h < .01f || w > 160 || h > 160) return 0;   // nie zielone albo nie pole
-    float pole = 0; for (DWORD i = 0; i < ni; i += 3) { const float *a = (const float*)(v + ix[i] * st), *b = (const float*)(v + ix[i+1] * st), *e = (const float*)(v + ix[i+2] * st); float t = (b[0]-a[0]) * (e[1]-a[1]) - (b[1]-a[1]) * (e[0]-a[0]); pole += t < 0 ? -t : t; } kr = pole * .5f / (w * h);   // 1 = trojkaty wypelniaja caly prostokat
+    float w = x1 - x0, h = y1 - y0; if (sg * 2 < sr * 3 || sg * 2 < sb * 3 || sg < 8 * (int)ni || w < .01f || h < .01f || w > 160 || h > 160) return 0;
+    float pole = 0; for (DWORD i = 0; i < ni; i += 3) { const float *a = (const float*)(v + ix[i] * st), *b = (const float*)(v + ix[i+1] * st), *e = (const float*)(v + ix[i+2] * st); float t = (b[0]-a[0]) * (e[1]-a[1]) - (b[1]-a[1]) * (e[0]-a[0]); pole += t < 0 ? -t : t; } kr = pole * .5f / (w * h);
     if (z0 < .40f || z1 > .60f) zle = "z"; else if (w > 74 || h > 53) zle = "za duze"; else if ((w < 67 && x0 > 1 && x1 < 638) || (h < 47 && y0 > 1 && y1 < 478)) zle = "za male"; else if (kr < .97f || kr > 1.03f) zle = "ksztalt";
     if (zle) { static int nl; if (nl < 12) { nl++; const BYTE* q = v + ix[0] * st + 16; logf("SIATKA: zielone pominiete (%s): x %.1f..%.1f y %.1f..%.1f z %.4f..%.4f wypelnienie %.2f, wierzch %lu ind %lu kolor %08lX", zle, x0, x1, y0, y1, z0, z1, kr, n, ni, *(const DWORD*)q); } return 0; }
     static BYTE t[4 * 64]; static const WORD I[6] = {0, 1, 2, 0, 2, 3}; if (st > 64) return 0; const float X[4] = {x0, x1, x1, x0}, Y[4] = {y0, y0, y1, y1}; for (int k = 0; k < 4; k++) { memcpy(t + k * st, v + ix[0] * st, st); float* p = (float*)(t + k * st); p[0] = X[k]; p[1] = Y[k]; BYTE* q = (BYTE*)p + 16; q[0] = (BYTE)(sb / (int)ni); q[1] = (BYTE)(sg / (int)ni); q[2] = (BYTE)(sr / (int)ni); }
@@ -632,51 +612,49 @@ static int siatka(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, WORD* ix, DWOR
     if (pt == 4 && (fvf & 0xE) == 0x4 && (fvf & 0x40) && v && ix && SIATKA_OBRYS) { static float q4[4][4]; static BYTE t[4 * 64]; static const WORD I[6] = {0, 1, 2, 0, 2, 3}; int st = rt_stride(fvf), b = st <= 64 ? brzeg((const BYTE*)v, n, ix, ni, st, *(int*)0x54C068, *(int*)0x54C06C, q4) : 0;
         if (b == 1) { for (int k = 0; k < 4; k++) { memcpy(t + k * st, (BYTE*)v + ix[0] * st, st); memcpy(t + k * st, q4[k], 16); } if (siatka_ruch(d, fvf, t, I, 6)) return 1; }
         else if (b < 0) { static int od, ost = -9; if (g_klat - ost > 1) od = g_klat; ost = g_klat; static int nl; if (nl < 24) { nl++; const float* p = (const float*)((BYTE*)v + ix[0] * st); logf("SIATKA: pole przy krawedzi nieodtworzone, wierzch %lu ind %lu, %.1f,%.1f rhw %.4f, wzor %d, przewiniecie %d,%d, wzoru %d,%d, klatka z rzedu %d", n, ni, p[0], p[1], p[3], bz_ok, *(int*)0x54C068, *(int*)0x54C06C, bz_sx, bz_sy, g_klat - od); }
-            if (g_klat - od < 15) return 1;   /* przy przewijaniu wzor nie pasuje przez chwile: nie rysuj wtedy starego zielonego wypelnienia */ } }
+            if (g_klat - od < 15) return 1;   } }
     if (pt != 4 || (fvf & 0xE) != 0x4 || !(fvf & 0x40) || !v || !ix || ni < 6 || ni % 6 || n > 65536 || ni / 6 * 8 > 65536 * 4) return 0;
-    for (DWORD i = 0; i < ni; i += 6) if (ix[i] != ix[i+3] || ix[i+2] != ix[i+4]) return 0;   // pola: (a,b,c)(a,c,d)
+    for (DWORD i = 0; i < ni; i += 6) if (ix[i] != ix[i+3] || ix[i+2] != ix[i+4]) return 0;
     int st = rt_stride(fvf); if (st > 40) return 0;
-    for (DWORD i = 0; i < ni; i += 6) {   // tylko pola 3D lezace na ziemi: rhw != 1 (nie panel), glebia rozna w rogach (nie efekt zwrocony do kamery)
+    for (DWORD i = 0; i < ni; i += 6) {
         const float *A = (const float*)((BYTE*)v + ix[i] * st), *C = (const float*)((BYTE*)v + ix[i+2] * st);
         if (A[3] == 1.0f || (A[2] - C[2] < 1e-5f && C[2] - A[2] < 1e-5f)) return 0; }
     if (siatka_ruch(d, fvf, (const BYTE*)v, ix, ni)) return 1;
     memcpy(g_sv, v, n * st);
-    if (SIATKA_LEKKA) {   // domyslna siatka gry, tylko delikatnie bardziej przezroczysta (kolory bez zmian)
+    if (SIATKA_LEKKA) {
         for (DWORD i = 0; i < n; i++) { BYTE* q = g_sv + i * st + 16; int atak = q[2] > q[1] + 20 || q[0] > q[1] + 20; q[3] = (BYTE)(q[3] * (atak ? 0.8f : SIATKA_LEKKA)); }
         HRESULT h = o_RtDIP(d, pt, fvf, g_sv, n, ix, ni, f); static int o1; if (o1 < 3) { o1++; logf("SIATKA: przezroczystsza x%.2f, pol %lu, kolor %08lX -> 0x%08lX", SIATKA_LEKKA, ni / 6, *(DWORD*)((BYTE*)v + 16), h); } return 1; }
-    for (DWORD i = 0; i < n; i++) { BYTE* q = g_sv + i * st + 16; int atak = q[2] > q[1] + 20 || q[0] > q[1] + 20; q[3] = (BYTE)(q[3] * (atak ? 0.55f : SIATKA_FILL)); if (atak) { q[0] = 20; q[1] = 20; q[2] = 200; } }   /* pola ataku (czerwone/niebieskie): czerwone wypelnienie jak w grze */
+    for (DWORD i = 0; i < n; i++) { BYTE* q = g_sv + i * st + 16; int atak = q[2] > q[1] + 20 || q[0] > q[1] + 20; q[3] = (BYTE)(q[3] * (atak ? 0.55f : SIATKA_FILL)); if (atak) { q[0] = 20; q[1] = 20; q[2] = 200; } }
     RtDIP_t draw = o_RtDIP; HRESULT hr = draw(d, pt, fvf, g_sv, n, ix, ni, f);
     DWORD nl = 0; for (DWORD i = 0; i < ni; i += 6) { WORD a = ix[i], b = ix[i+1], c = ix[i+2], e = ix[i+5]; WORD q[8] = {a, b, b, c, c, e, e, a}; memcpy(g_sl + nl, q, 16); nl += 8; }
-    memcpy(g_sv, v, n * st); for (DWORD i = 0; i < n; i++) { BYTE* p = g_sv + i * st + 16; int k; if (p[0] > p[1] + 20 || p[2] > p[1] + 20) { p[0] = 30; p[1] = 30; p[2] = 255; p[3] = 220; } else { for (k = 0; k < 3; k++) p[k] = (BYTE)(p[k] * 0.45f); p[3] = 235; } }   /* atak: czerwona ramka; ruch: ciemniejsza zielona */
-    static const float SO[5][2] = {{0,0},{.34f,0},{0,.34f},{-.34f,0},{0,-.34f}};   // linie grubosci 3 pikseli ekranu (gra skalowana x3)
+    memcpy(g_sv, v, n * st); for (DWORD i = 0; i < n; i++) { BYTE* p = g_sv + i * st + 16; int k; if (p[0] > p[1] + 20 || p[2] > p[1] + 20) { p[0] = 30; p[1] = 30; p[2] = 255; p[3] = 220; } else { for (k = 0; k < 3; k++) p[k] = (BYTE)(p[k] * 0.45f); p[3] = 235; } }
+    static const float SO[5][2] = {{0,0},{.34f,0},{0,.34f},{-.34f,0},{0,-.34f}};
     for (int pass = 0; pass < 5; pass++) { for (DWORD i = 0; i < n; i++) { float* q = (float*)(g_sv + i * st); q[0] += SO[pass][0] - (pass ? SO[pass-1][0] : 0); q[1] += SO[pass][1] - (pass ? SO[pass-1][1] : 0); }
         hr = draw(d, 2, fvf, g_sv, n, g_sl, nl, f); }
     static int once; if (once < 12) { once++; DWORD c0 = *(DWORD*)((BYTE*)v + 16); logf("SIATKA: pol %lu, wierzch %lu, kolor %08lX, fvf %lX -> 0x%08lX", ni / 6, n, c0, fvf, hr); }
     return 1;
 }
-// efekty rysowane addytywnie (DESTBLEND = ONE): blysk z lufy, ogien, wybuch -> chwilowe swiatlo w ich miejscu
 static void rt_flash_seen(void* d, void* gv, DWORD pt, DWORD fvf, void* v, DWORD n) {
     typedef HRESULT (STDMETHODCALLTYPE *GRS)(void*, DWORD, DWORD*); GRS g = (GRS)gv; DWORD sb = 0, db = 0; g(d, 19, &sb); g(d, 20, &db);
     static int nl; if (nl < 25) { static DWORD seen[64]; static int ns; DWORD key = (sb << 8) | db | (pt << 16); int i; for (i = 0; i < ns && seen[i] != key; i++); if (i == ns && ns < 64) { seen[ns++] = key; nl++; logf("BLYSK: przezroczyste rysowanie typ %lu, src %lu dest %lu, wierzch %lu, fvf %lX", pt, sb, db, n, fvf); } }
-    if (g_ex_nf || db != 2 || !v || n < 3 || n > 4000 || !(fvf & 0x4)) return; /* g_ex_nf z ex_seen (wolane wczesniej): znaczniki, ogien, dym itd. to nie strzal */ int st = rt_stride(fvf); float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z = 0;
+    if (g_ex_nf || db != 2 || !v || n < 3 || n > 4000 || !(fvf & 0x4)) return; int st = rt_stride(fvf); float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z = 0;
     for (DWORD i = 0; i < n; i++) { const float* p = (const float*)((BYTE*)v + i * st); if (p[3] == 1.0f && !(rt.orto && p[2] > 0.01f && p[2] < 0.99f)) return; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; z += p[2]; }
     if (x1 - x0 > 260 || y1 - y0 > 260) return;
     float cx = (x0 + x1) * 0.5f + *(int*)0x54C068, cy = (y0 + y1) * 0.5f + *(int*)0x54C06C, P[3]; rt_unproj(cx, cy, rt_hwzc(z / n, cx, cy), P);
-    if (!rt.orto && P[2] < rt.gz + 27) return;   // efekty na ziemi (ogluszenie, znaczniki: po 25-50 czesci, z ok. -145) to nie strzal; blysk z lufy jest na wysokosci broni (z ok. -70)
+    if (!rt.orto && P[2] < rt.gz + 27) return;
     g_fl_s[0] += cx; g_fl_s[1] += cy; g_fl_s[2] += z / n; g_fl_n++; if (g_ex_lufa) g_fl_lufa = 1;
 }
-// tekstury ognia: nazwa z tablicy tekstur gry (0x54a5dc, 512 obiektow, nazwa w +0x24), wskaznik z GetTexture (slot 37)
-#include "../swiatlo/gpu/ex_tab.h"   // sila i srodek ognia w kazdej klatce (ogien/tabela_swiatla.js)
-typedef struct { const char* k; int max; float c[3]; } ExTyp;   // max 0 = ogien ciagly (slabszy)
+#include "../swiatlo/gpu/ex_tab.h"
+typedef struct { const char* k; int max; float c[3]; } ExTyp;
 static const ExTyp EX_T[] = { {"effects\\explosion1\\", 21, {1, .58f, .25f}}, {"effects\\explosion\\", 18, {1, .62f, .28f}}, {"effects\\molotov\\", 35, {1, .55f, .22f}},
     {"effects\\kulaexpl\\", 27, {.55f, .85f, 1}}, {"effects\\napalm\\", 0, {1, .55f, .22f}}, {"effects\\flame\\", 0, {1, .6f, .25f}},
-    {"effects\\flame2\\", 0, {1, .6f, .25f}} };   // struga podpalajaca
-static struct { void* t; signed char typ; unsigned char kl, nf, wiek, lufa; BYTE* o; int f; DWORD h; } g_ext[256]; static int g_next;   // nf: tekstura, ktora nie jest blyskiem ze strzalu (znaczniki, ogien, dym...)
-static BYTE* g_exo; static int g_exf;   // obiekt tekstury gry i pole ze wskaznikiem
+    {"effects\\flame2\\", 0, {1, .6f, .25f}} };
+static struct { void* t; signed char typ; unsigned char kl, nf, wiek, lufa; BYTE* o; int f; DWORD h; } g_ext[256]; static int g_next;
+static BYTE* g_exo; static int g_exf;
 static DWORD ex_hash(const char* s) { DWORD h = 5381; for (int i = 0; s[i] && i < 127; i++) h = h * 33 + (BYTE)s[i]; return h; }
-static int ex_ta(int i) {   // czy zapamietany wpis nadal pasuje (gra zwalnia i wczytuje tekstury, wskaznik wraca z inna)
+static int ex_ta(int i) {
     if (!g_ext[i].o) return ++g_ext[i].wiek < 60; if (IsBadReadPtr(g_ext[i].o, 0x40) || *(void**)(g_ext[i].o + g_ext[i].f) != g_ext[i].t) return 0; const char* nm = *(const char**)(g_ext[i].o + 0x24); return nm && !IsBadReadPtr(nm, 4) && ex_hash(nm) == g_ext[i].h; }
-static int ex_name(void* tex, char* out, int on) { g_exo = NULL;   // szuka obiektu tekstury gry, ktory trzyma ten wskaznik
+static int ex_name(void* tex, char* out, int on) { g_exo = NULL;
     void** tab = (void**)0x54a5dc; for (int i = 0; i < 512; i++) { BYTE* o = (BYTE*)tab[i]; if (!o || IsBadReadPtr(o, 0x40)) continue;
         for (int f = 0; f < 0x40; f += 4) if (*(void**)(o + f) == tex) { const char* nm = *(const char**)(o + 0x24); if (!nm || IsBadReadPtr(nm, 4)) return 0; lstrcpynA(out, nm, on); g_exo = o; g_exf = f; return 1; } }
     return 0; }
@@ -691,9 +669,8 @@ static void ex_seen(void* d, DWORD fvf, void* v, DWORD n, int ab, const char* dr
           for (int b = 0; b < (int)(sizeof NB / sizeof *NB) && !nf; b++) if (strstr(lo, NB[b])) nf = 1; g_ext[i].nf = (unsigned char)nf; g_ext[i].lufa = nm[0] && strstr(lo, "effects\\chaingun\\") != NULL; }
         g_ext[i].typ = (signed char)typ; g_ext[i].kl = (unsigned char)kl; static int nlog, nog; if (typ >= 0 ? nog++ < 60 : ab && nm[0] && nlog++ < 40) logf("WYBUCH: tekstura (%s%s) %s -> %s, klatka %d", droga, ab ? "" : ", bez przezroczystosci", nm[0] ? nm : "(nie znaleziona)", typ >= 0 ? EX_T[typ].k : "nie ogien", kl); }
     g_ex_nf = g_ext[i].nf; g_ex_lufa = g_ext[i].lufa; if (g_ext[i].typ < 0 || !v || n < 3 || !(fvf & 0x4)) return; int ty = g_ext[i].typ, kl = g_ext[i].kl < 100 ? g_ext[i].kl : 0; const ExTyp* T = &EX_T[ty];
-    float k = EX_K[ty][kl] * (T->max ? 1.f : .6f), tu = EX_U[ty][kl], tv = EX_V[ty][kl];   // sila tej klatki i srodek ognia w teksturze
+    float k = EX_K[ty][kl] * (T->max ? 1.f : .6f), tu = EX_U[ty][kl], tv = EX_V[ty][kl];
     int st = rt_stride(fvf), to = 16 + ((fvf & 0x40) ? 4 : 0) + ((fvf & 0x80) ? 4 : 0); int ntx = (fvf >> 8) & 15;
-    // punkt na ekranie, w ktorym wypada srodek ognia: dopasowanie x,y,z = a + b*u + c*v po wierzcholkach (dziala tez dla obroconych i odbitych kafli)
     double A[3][3] = {{0}}, B[3][3] = {{0}}; float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, zs = 0;
     for (DWORD j = 0; j < n; j++) { const float* p = (const float*)((BYTE*)v + j * st); const float* t = (const float*)((BYTE*)p + to); double q[3] = {1, ntx ? t[0] : 0, ntx ? t[1] : 0};
         if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; zs += p[2];
@@ -705,14 +682,14 @@ static void ex_seen(void* d, DWORD fvf, void* v, DWORD n, int ab, const char* dr
         if (o[0] > x0 - 50 && o[0] < x1 + 50 && o[1] > y0 - 50 && o[1] < y1 + 50) { cx = (float)o[0]; cy = (float)o[1]; cz = (float)o[2]; } } }
     cx += *(int*)0x54C068; cy += *(int*)0x54C06C; float P[3]; rt_unproj(cx, cy, rt_hwzc(cz, cx, cy), P);
     float col[3] = {T->c[0], T->c[1], T->c[2]};
-    if (ty == 6 && (fvf & 0x40)) { DWORD c = *(DWORD*)((BYTE*)v + 16); float bl = (c & 255) / 255.f - (c >> 16 & 255) / 255.f;   // czastki przy lufie sa niebieskie, dalej zolte: swiatlo zawsze w kolorze ognia, a najbardziej niebieska czastka = koniec lufy
+    if (ty == 6 && (fvf & 0x40)) { DWORD c = *(DWORD*)((BYTE*)v + 16); float bl = (c & 255) / 255.f - (c >> 16 & 255) / 255.f;
         if (!g_f2 || bl > g_f2b) { g_f2 = 1; g_f2b = bl; memcpy(g_f2p, P, 12); } }
     if (k > 0.01f) og_dodaj(P, k, col); }
 static HRESULT STDMETHODCALLTYPE h_RtDIP(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, WORD* ix, DWORD ni, DWORD f) { rt_dsample("DIP", pt, fvf, (float*)v, n, ni); { typedef HRESULT (STDMETHODCALLTYPE *GRS)(void*, DWORD, DWORD*); GRS g = (GRS)(*(void***)d)[21]; DWORD ab = 0, zw = 1; g(d, 27, &ab); g(d, 14, &zw);   // 27 ALPHABLENDENABLE, 14 ZWRITEENABLE
         if (!ab && zw && rt.on && rt_zok() && !g_lu_drawn) { g_lu_drawn = 1; lu_draw(d); }
         if (!ab && zw) rt_capture(pt, fvf, (const BYTE*)v, n, ix, ni);
         if (rt.on) ex_seen(d, fvf, v, n, ab, "DIP"); if (ab && rt.on) { rt_flash_seen(d, (void*)g, pt, fvf, v, n); }
-        if (ab && siatka(d, pt, fvf, v, n, ix, ni, f)) return S_OK; /* wlasna kratka wylaczona: uzytkownik woli domyslna siatke gry */ } return o_RtDIP(d, pt, fvf, v, n, ix, ni, f); }
+        if (ab && siatka(d, pt, fvf, v, n, ix, ni, f)) return S_OK; } return o_RtDIP(d, pt, fvf, v, n, ix, ni, f); }
 static HRESULT STDMETHODCALLTYPE h_RtVB(void* d, DWORD pt, void* vb, DWORD s, DWORD n, DWORD f) { if (rt.on && g_dvb++ < 5) logf("SWIATLO: DrawPrimitiveVB typ %lu n %lu", pt, n); return o_RtVB(d, pt, vb, s, n, f); }
 static HRESULT STDMETHODCALLTYPE h_RtIVB(void* d, DWORD pt, void* vb, WORD* ix, DWORD ni, DWORD f) { if (rt.on && g_dvb++ < 5) logf("SWIATLO: DrawIndexedPrimitiveVB typ %lu n %lu", pt, ni); return o_RtIVB(d, pt, vb, ix, ni, f); }
 static void rt_hook_dev(void) {
@@ -723,16 +700,13 @@ static void rt_hook_dev(void) {
 }
 #include "litvert.h"
 static void install_light(void) {
-    char d[MAX_PATH]; _snprintf(d, MAX_PATH, "%smod\\swiatlo", g_dir); if (GetFileAttributesA(d) == INVALID_FILE_ATTRIBUTES) return;   // brak folderu = brak haka
+    char d[MAX_PATH]; _snprintf(d, MAX_PATH, "%smod\\swiatlo", g_dir); if (GetFileAttributesA(d) == INVALID_FILE_ATTRIBUTES) return;
     static const BYTE sig[] = { 0x56, 0x8B, 0xF1, 0x57, 0x81, 0x7E, 0x1C, 0x57, 0x04, 0x00, 0x00 };
     o_RtBg = (RtBg_t)inline_hook(0x430720, sig, sizeof sig, (void*)h_RtBg, "swiatlo-tlo");
     static const BYTE sig2[] = { 0x8B, 0x54, 0x24, 0x04, 0xD9, 0x42, 0x28 };
     o_RtOmni = (RtOmni_t)inline_hook(0x47EDF0, sig2, sizeof sig2, (void*)h_RtOmni, "swiatlo-postacie");
 }
 
-// ---------- dolny panel ----------
-// Spacja przelaczala widocznosc dolnego panelu ([524740h]). Ta sama spacja przewija rozmowe przed walka, wiec panel znikal.
-// 45A7CB: mov al,[524740h]; test al,al; sete al; mov [524740h],al (15 bajtow) -> call h_PanelSpace; nop x10
 static void __cdecl h_PanelSpace(void) { logf("PANEL: spacja, panel zostaje (byl %s)", *(BYTE*)0x524740 ? "widoczny" : "schowany"); *(BYTE*)0x524740 = 1; }
 static void patch_panel(void) {
     static const BYTE sig[] = { 0xA0, 0x40, 0x47, 0x52, 0x00, 0x84, 0xC0, 0x0F, 0x94, 0xC0, 0xA2, 0x40, 0x47, 0x52, 0x00 };

@@ -1,4 +1,3 @@
-// node klatka_orto.js wej.bin wyj.bin - klatka z gry (rzut rownolegly, z surowe) -> z jako zc (jak nowa latka: wzgledem srodka najblizszej bryly)
 const fs=require('fs'),b=Buffer.from(fs.readFileSync(process.argv[2]));const nv=b.readInt32LE(12),ni=b.readInt32LE(16),ns=b.readInt32LE(20);let o=24+nv*16+ni*4;const S=[];for(let i=0;i<ns;i++)S.push([0,1,2,3].map(k=>b.readFloatLE(o+i*16+k*4)));
 const pr=w=>[.866025*w[0]-.5*w[1],.353553*w[0]+.612372*w[1]-.707107*w[2],.353553*w[0]+.612372*w[1]+.707107*w[2]];const P=S.map(pr);
 const I=[];for(let i=0;i<ni;i++)I.push(b.readUInt32LE(24+nv*16+i*4));const p=[...Array(nv).keys()],f=x=>{while(p[x]!==x)x=p[x]=p[p[x]];return x;};for(let i=0;i+2<ni;i+=3){const a=f(I[i]);p[f(I[i+1])]=a;p[f(I[i+2])]=a;}

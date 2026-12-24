@@ -1,7 +1,4 @@
-# Pakuje wyniki batcha do archiwum gry.
-# -Set SD_2K|US_2K : zrodlo tekstur; postacie/potwory 2048, reszta (bron, przedmioty, menu) tez 2048
-# -Meshes          : dolacz wygladzone modele z Gorky17_mod\modele\raw_all
-# -Install         : skopiuj do gry (tylko gdy gra nie dziala)
+# Packs textures and models into other.dat. -Set SD_2K|US_2K, -Meshes adds models/raw_all, -Install copies it into the game.
 param([string]$Set = 'SD_2K', [switch]$Meshes, [switch]$Install, [int]$CharMax = 2048, [int]$OtherMax = 2048)
 Add-Type -AssemblyName System.Drawing
 $P = 'C:\Users\Mario\Documents\Gorky17_postacie'; $M = 'C:\Users\Mario\Documents\Gorky17_mod'

@@ -1,19 +1,14 @@
-// node grandma_skrzydla.js in.msh tex.png out.msh [debug.obj] - Grandma: pokrywy skrzydel (zielone, na grzbiecie z tylu) tylko na kosciach
-// pokryw swojej strony (x<0: 22-24, x>0: 25-27); reszta ciala bez kosci pokryw (wagi od najblizszego punktu bez pokryw).
 'use strict';const fs=require('fs'),{readChunks,parseObject,writeObject}=require('./msh_smooth.js');const[inp,texf,out,dbg]=process.argv.slice(2);
 const ps=fs.readFileSync(__dirname+'/obj_preview_tex.js','utf8').split('\n');const rp=new Function('fs','zlib',ps.slice(3,7).join('\n')+';return readPng;')(fs,require('zlib')),T=rp(texf);
 const ch=readChunks(fs.readFileSync(inp)),at=ch.findIndex(c=>c.type===4),o=parseObject(ch[at].raw,ch[at+1].raw,ch[at+2].raw,ch[at+3].raw);
 const WL=[22,23,24],WR=[25,26,27],WB=new Set([...WL,...WR]);
 const FL=+(process.env.FL||0),col=uv=>{const u=Math.min(T.w-1,Math.max(0,Math.floor(uv[0]*T.w))),v=Math.min(T.h-1,Math.max(0,Math.floor((FL?1-uv[1]:uv[1])*T.h))),k=(v*T.w+u)*T.ch;return[T.px[k],T.px[k+1],T.px[k+2]];};
 const G=+(process.env.G||1.06),Y0=+(process.env.Y0||14),Z0=+(process.env.Z0||4);
-// klasyfikacja trojkatow: kolor w srodku UV
 let wf=o.faces.map(f=>{const uv=[0,1].map(k=>f.reduce((a,i)=>a+o.verts[i].uv[k],0)/3),c=col(uv),p=[0,1,2].map(k=>f.reduce((a,i)=>a+o.verts[i].p[k],0)/3);return c[1]>c[0]*G&&c[1]>c[2]*1.25&&p[1]>Y0&&p[2]<Z0;});
 console.log("surowe",wf.filter(Boolean).length);
-// wygladzenie: wiekszosc sasiadow (po wspolnych pozycjach)
 const key=v=>v.p.map(x=>x.toFixed(4)).join(),vid=new Map(),m=o.verts.map(v=>{const k=key(v);if(!vid.has(k))vid.set(k,vid.size);return vid.get(k);});
 const vf=[...Array(vid.size)].map(()=>[]);o.faces.forEach((f,fi)=>f.forEach(i=>vf[m[i]].push(fi)));
 for(let it=0;it<4;it++){wf=o.faces.map((f,fi)=>{let a=0,n=0;for(const i of f)for(const g of vf[m[i]]){n++;a+=wf[g]?1:0;}return a/n>.5;});}
-// rozciecie: klasa trojkata 0 cialo, 1 lewa pokrywa, 2 prawa; rekord uzywany przez kilka klas -> kopia dla kazdej klasy pokrywy
 const cx=+(process.env.CX||-0.5);const cls=o.faces.map((f,fi)=>wf[fi]?(f.reduce((a,i)=>a+o.verts[i].p[0],0)/3<cx?1:2):0);
 const U=o.verts.map(()=>new Set());o.faces.forEach((f,fi)=>f.forEach(i=>U[i].add(cls[fi])));
 const own=o.verts.map((_,i)=>U[i].has(0)?0:Math.min(...U[i]));const dup=new Map();let nd=0;
@@ -24,7 +19,6 @@ const near=p=>{let b=null,d=1e9;for(const q of body){const e=(q.p[0]-p[0])**2+(q
 let nw=0,nb=0;const cache=new Map();
 o.verts.forEach((v,i)=>{if(own[i]){nw++;const S=own[i]===1?WL:WR,O=own[i]===1?WR:WL;let w=v.w.filter(([b])=>S.includes(b));const w2=v.w.filter(([b])=>O.includes(b)).map(([b,x])=>[S[O.indexOf(b)],x]);for(const[b,x]of w2){const e=w.find(q=>q[0]===b);if(e)e[1]+=x;else w.push([b,x]);}if(!w.length)w=[[S[0],100]];const t=w.reduce((a,x)=>a+x[1],0);v.w=w.map(([b,x])=>[b,x*100/t]);}
  else if(v.w.some(([b])=>WB.has(b))){nb++;const k=key(v);if(!cache.has(k))cache.set(k,near(v.p).w);v.w=JSON.parse(JSON.stringify(cache.get(k)));}});
-// odsuniecie: punkt pokrywy w tym samym miejscu co punkt innej klasy (gra skleja po polozeniu)
 const KC=new Map();o.verts.forEach((v,i)=>{const k=key(v);if(!KC.has(k))KC.set(k,new Set());KC.get(k).add(own[i]);});
 const cen=c=>{const q=o.verts.filter((v,i)=>own[i]===c);return[0,1,2].map(k=>q.reduce((a,v)=>a+v.p[k],0)/q.length);};const CC={1:cen(1),2:cen(2)};let no=0;
 o.verts.forEach((v,i)=>{if(own[i]&&KC.get(key(v)).size>1){const c=CC[own[i]],d=v.p.map((x,k)=>c[k]-x),l=Math.hypot(...d)||1;v.p=v.p.map((x,k)=>x+d[k]/l*0.03);no++;}});

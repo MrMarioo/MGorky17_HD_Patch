@@ -27,7 +27,6 @@ function makeView(col,ang,P,rw=row,el=-0.45){const ca=Math.cos(ang),sa=Math.sin(
  return{proj,dir:[dx,dy,dz],zb};}
 // foreground mask of ref (creature brighter than the dark backdrop)
 const thr=+(opt('--thr')||55),fg=new Uint8Array(ref.w*ref.h);for(let i=0;i<fg.length;i++)fg[i]=Math.max(ref.px[i*3],ref.px[i*3+1],ref.px[i*3+2])>thr?1:0;
-// --fgvar T: maska postaci z lokalnej szczegolowosci (odchylenie jasnosci w oknie 9x9 > T), potem domkniecie; ignoruje gladka poswiate tla
 if(opt('--fgvar')){const T=+opt('--fgvar'),W=ref.w,H=ref.h,L=new Float64Array((W+1)*(H+1)),L2=new Float64Array((W+1)*(H+1));
  for(let y=0;y<H;y++){let r=0,r2=0;for(let x=0;x<W;x++){const i=(y*W+x)*3,l=0.3*ref.px[i]+0.59*ref.px[i+1]+0.11*ref.px[i+2];r+=l;r2+=l*l;L[(y+1)*(W+1)+x+1]=L[y*(W+1)+x+1]+r;L2[(y+1)*(W+1)+x+1]=L2[y*(W+1)+x+1]+r2;}}
  const R=4,m=new Uint8Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const x0=Math.max(0,x-R),x1=Math.min(W,x+R+1),y0=Math.max(0,y-R),y1=Math.min(H,y+R+1),n=(x1-x0)*(y1-y0);

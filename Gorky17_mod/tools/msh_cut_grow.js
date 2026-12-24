@@ -1,5 +1,5 @@
-// node msh_cut_grow.js in.msh tex.png out.msh "nasiono(x,y,z)" "obszar(x,y,z)" [minG-R]
-// usuwa trojkaty nasiona i rozrasta usuwanie po sasiednich trojkatach z obszaru, o kolorze tekstury nie-rozowym (G-R > minG-R)
+// node msh_cut_grow.js in.msh tex.png out.msh "seed(x,y,z)" "area(x,y,z)" [minG-R]
+// Removes seed triangles and grows over neighbours inside the area while the texture is not pink (G-R > minG-R).
 'use strict';const fs=require('fs'),{readChunks,parseObject,writeObject}=require('./msh_smooth.js');const s=fs.readFileSync(__dirname+'/g17tex.js','utf8'),readPng=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const[inp,tex,out,seed,area,mg='-12']=process.argv.slice(2),S=new Function('x','y','z','return '+seed),A=new Function('x','y','z','return '+area),T=readPng(tex);
 const ch=readChunks(fs.readFileSync(inp)),at=ch.findIndex(c=>c.type===4),o=parseObject(ch[at].raw,ch[at+1].raw,ch[at+2].raw,ch[at+3].raw);

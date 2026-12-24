@@ -1,7 +1,5 @@
-// makieta ramek na zrzucie z gry: usuwa zielone wypelnienie (tlo planszy znane) i rysuje ramki ta sama geometria co siatka_ruch w g17mod.c
 const fs=require('fs'),L=require('../../tools/spr_lib.js'),t=fs.readFileSync('../../tools/g17tex.js','utf8'),rd=new Function('require',t.slice(0,t.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const S=rd('s.png'),B=rd('../tlo_heavy/o.png'),W=S.w,H=S.h;
-// pola (piksele zrzutu): kolumny co 213, wiersze co 150
 const X=[545,757,971,1183,1396,1609].map(x=>x-320),Y=[5,156,307,457,608,758,908];
 const T=[];const add=(r,cs)=>cs.forEach(c=>T.push([c,r]));add(1,[2]);add(2,[1,2,3]);add(3,[1,2,3,4]);add(4,[0,1,2,3]);add(5,[0,1,2]);
 let best=[1e18];const bg=(x,y,sx,sy,k)=>{const u=Math.min(B.w-1,Math.max(0,(x/3|0)+sx)),v=Math.min(B.h-1,Math.max(0,(y/3|0)+sy));return B.rgb[(v*B.w+u)*3+k];};
@@ -14,7 +12,6 @@ for(const[c,r]of T)for(let y=Y[r];y<=Y[r+1];y++)for(let x=X[c];x<=X[c+1];x++){le
  const i=(y*W+x)*3;if(e<10){base.mask[y*W+x]=1;for(let k=0;k<3;k++)base[i+k]=bg(x,y,sx,sy,k);}else if(gr>13){base.mask[y*W+x]=1;for(let k=0;k<3;k++)base[i+k]=Math.max(0,Math.min(255,(S.rgb[i+k]-fit[k][1])/fit[k][0]));}}
 const has=(c,r)=>T.some(q=>q[0]===c&&q[1]===r);
 
-// warianty: odleglosc (piksele gry) od zewnetrznego brzegu obszaru
 const smooth=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x);};
 const draw=(kind,f)=>{const o=Buffer.from(base);for(const[c,r]of T)for(let y=Y[r];y<Y[r+1];y++)for(let x=X[c];x<X[c+1];x++){if(!base.mask[y*W+x])continue;
  const l=(x-X[c])/3,q=(X[c+1]-1-x)/3,u=(y-Y[r])/3,d=(Y[r+1]-1-y)/3;let D=99;if(!has(c-1,r))D=Math.min(D,l);if(!has(c+1,r))D=Math.min(D,q);if(!has(c,r-1))D=Math.min(D,u);if(!has(c,r+1))D=Math.min(D,d);

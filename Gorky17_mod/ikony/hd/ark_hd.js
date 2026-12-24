@@ -1,6 +1,5 @@
-// node hd/ark_hd.js (z folderu ikony) - te same ciecia co zbuduj.js, ale kazda klatka 3x gesciej -> hd/hdi/*.hdi (HDI2) i hd/pary.json-podglad
 'use strict';const fs=require('fs');let s=fs.readFileSync('zbuduj.js','utf8');const cut=(a,b)=>{const n=s.split(a).length;if(n!==2)throw Error('brak/dwuznaczne '+a.slice(0,50)+' '+n);s=s.replace(a,()=>b);};
-s=s.slice(0,s.indexOf('// archiwum'));cut("fs.mkdirSync('nowe_spr',{recursive:true});",'');s=s.replace("'../tools/spr_lib.js'","'../../tools/spr_lib.js'");
+s=s.slice(0,s.indexOf('// archive'));cut("fs.mkdirSync('nowe_spr',{recursive:true});",'');s=s.replace("'../tools/spr_lib.js'","'../../tools/spr_lib.js'");
 cut("const spr=L.read(fs.readFileSync('orig/icons__'+name+'.spr'))","const HW=[];const spr=L.read(fs.readFileSync('orig/icons__'+name+'.spr'))");
 cut("T=sharp(warp(I,f.w,f.h,sx,sy,ox,oy),.25);","T=sharp(warp(I,f.w,f.h,sx,sy,ox,oy),.25);HW.push([sx,sy,ox,oy]);");
 cut("T=q;if(por&&i===3)","T=q;HW.push([sx*r[1],sy*r[1],ox+r[2]*sx,por?Math.min(oy+r[3]*sy,nb[3]-f.h*sy*r[1]):oy+r[3]*sy]);if(por&&i===3)");

@@ -47,10 +47,9 @@ function subdivide(obj, opts = {}) {
   const posIdx = new Map(), P = [], W = [], vp = [];
   verts.forEach(v => { const k = key(v.p); let i = posIdx.get(k); if (i === undefined) { i = P.length; posIdx.set(k, i); P.push(v.p); W.push(v.w); } vp.push(i); });
   const F = faces.map(f => ({ v: f.map(i => vp[i]), uv: f.map(i => verts[i].uv) })).filter(f => f.v[0] !== f.v[1] && f.v[1] !== f.v[2] && f.v[0] !== f.v[2]);
-  // ostre czesci: wierzcholki kosci z opts.sharpBones zostaja na miejscu; krawedzie powyzej opts.crease stopni nie sa zaokraglane
   const domBone = w => w.reduce((m, x) => x[1] > m[1] ? x : m, [-1, -1])[0];
   const H = W.map(w => !!(opts.sharpBones && opts.sharpBones.has(domBone(w))));
-  const SO = W.map(w => !!(opts.softBones && opts.softBones.has(domBone(w)))); // miekkie czesci (np. glowa): bez ostrych krawedzi
+  const SO = W.map(w => !!(opts.softBones && opts.softBones.has(domBone(w))));
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const FN = F.map(f => { const u = sub(P[f.v[1]], P[f.v[0]]), v = sub(P[f.v[2]], P[f.v[0]]); const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; return n.map(x => x / l); });
   const cosLim = opts.crease ? Math.cos(opts.crease * Math.PI / 180) : -2;
@@ -90,7 +89,6 @@ function subdivide(obj, opts = {}) {
   return { verts: outV, faces: outF, maxInfl };
 }
 
-// relaks (Taubin): zaokragla miekkie czesci bez kurczenia; wierzcholki na granicy z reszta zostaja w miejscu
 function relax(obj, softBones, iters) {
   const domBone = w => w.reduce((m, x) => x[1] > m[1] ? x : m, [-1, -1])[0];
   const key = p => p.map(x => Math.round(x * 1e4)).join(','), idx = new Map(), P = [], soft = [], vp = [];
@@ -105,12 +103,9 @@ function relax(obj, softBones, iters) {
   return obj;
 }
 
-// zaokraglenie (np. kanciastej glowy): wierzcholki w obszarze kosci przesuwane w strone elipsoidy;
-// przesuniecie zalezy tylko od pozycji, wiec szwy miedzy osobnymi kawalkami siatki zostaja zamkniete; od dolu (szyja) wplyw narasta plynnie
 function roundRegion(obj, bone, alpha, box) {
   const domBone = w => w.reduce((m, x) => x[1] > m[1] ? x : m, [-1, -1])[0];
   const hv = obj.verts.filter(v => domBone(v.w) === bone); if (!hv.length) return obj;
-  // box: wspolny dla wszystkich obiektow pliku (twarz i czapa wlosow bywaja osobnymi obiektami), inaczej liczony z tego obiektu
   const lo = box ? box.lo : [0, 1, 2].map(k => Math.min(...hv.map(v => v.p[k]))), hi = box ? box.hi : [0, 1, 2].map(k => Math.max(...hv.map(v => v.p[k])));
   const c = lo.map((l, k) => (l + hi[k]) / 2), R = lo.map((l, k) => (hi[k] - l) / 2 * 1.02), h = hi[1] - lo[1];
   const sm = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
@@ -118,13 +113,11 @@ function roundRegion(obj, bone, alpha, box) {
     const p = v.p, q = [0, 1, 2].map(k => (p[k] - c[k]) / R[k]);
     if (Math.abs(q[0]) > 1.15 || Math.abs(q[2]) > 1.15 || p[1] < lo[1] - 0.01) continue;
     const r = Math.hypot(...q); if (r < 1e-6) continue;
-    // przekroj poziomy: kwadrat -> elipsa (rogi sciagane, plaskie boki zostaja); ten sam przekroj na kazdej wysokosci, wiec czubek i twarz kurcza sie jednakowo
     const a = alpha * sm((p[1] - lo[1]) / (0.3 * h)), r2 = Math.hypot(q[0], q[2]);
-    const top = box && box.top ? box.top : hi[1], yn = (p[1] - c[1]) / (top - c[1]), dome = yn > 0.55 ? Math.sqrt(Math.max(0.35, 1 - ((yn - 0.55) / 0.5) ** 2)) : 1; // kopula na gorze
+    const top = box && box.top ? box.top : hi[1], yn = (p[1] - c[1]) / (top - c[1]), dome = yn > 0.55 ? Math.sqrt(Math.max(0.35, 1 - ((yn - 0.55) / 0.5) ** 2)) : 1;
     const f = (1 - a) + a * dome / Math.max(r2, 1);
     v.p = [c[0] + (p[0] - c[0]) * f, p[1], c[2] + (p[2] - c[2]) * f];
   }
-  // osobne kawalki siatki na glowie (np. czapa wlosow) wystajace poza twarz: zwezamy je do szerokosci twarzy na wysokosci ich dolnej krawedzi
   const key = p => p.map(x => Math.round(x * 1e3)).join(','), id = new Map(), par = [];
   const find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
   const vi = obj.verts.map(v => { const k = key(v.p); if (!id.has(k)) { id.set(k, par.length); par.push(par.length); } return id.get(k); });
@@ -134,7 +127,7 @@ function roundRegion(obj, bone, alpha, box) {
   const face = parts[0], hr = i => Math.hypot((obj.verts[i].p[0] - c[0]) / R[0], (obj.verts[i].p[2] - c[2]) / R[2]);
   for (const part of parts.slice(1)) {
     const all = obj.verts.map((v, i) => i).filter(i => find(vi[i]) === find(vi[part[0]]));
-    const yMin = Math.min(...all.map(i => obj.verts[i].p[1])); if (yMin < c[1]) continue; // tylko kawalki w gornej polowie
+    const yMin = Math.min(...all.map(i => obj.verts[i].p[1])); if (yMin < c[1]) continue;
     const near = (ids, y) => ids.filter(i => Math.abs(obj.verts[i].p[1] - y) < 0.25 * R[1]);
     const rf = Math.max(...near(face, yMin + 0.1 * R[1]).map(hr), 0), rp = Math.max(...near(all, yMin + 0.1 * R[1]).map(hr), 0);
     if (!rf || rp <= rf) continue; const k = (rf * 1.03) / rp;
@@ -170,7 +163,7 @@ if (require.main === module) {
   const RELAX = +(arg('--relax') || 0), ROUND = arg('--round') ? arg('--round').split(',').map(Number) : null;
   const ch = readChunks(fs.readFileSync(inp)), res = [], before = [], after = [];
   let BOX = null;
-  if (ROUND) { // wstepny przebieg: ramka glowy z obiektu, ktory ma najwiecej wierzcholkow tej kosci
+  if (ROUND) {
     const dom = w => w.reduce((m, x) => x[1] > m[1] ? x : m, [-1, -1])[0]; let best = [], topY = -1e9;
     for (let i = 0; i < ch.length; i++) if (ch[i].type === 4 && ch[i + 1]?.type === 5 && ch[i + 2]?.type === 6 && ch[i + 3]?.type === 7) {
       let o = parseObject(ch[i].raw, ch[i + 1].raw, ch[i + 2].raw, ch[i + 3].raw); for (let l = 0; l < levels; l++) o = subdivide(o, opts);

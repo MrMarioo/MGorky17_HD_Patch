@@ -1,4 +1,3 @@
-// proba bez gry: ten sam kafle.h co w latce, rysowanie trojkatow na obrazie (bez karty). t.exe tlo.rgb maska wyj.rgb W H
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>

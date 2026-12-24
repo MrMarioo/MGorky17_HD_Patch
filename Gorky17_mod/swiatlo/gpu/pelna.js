@@ -1,4 +1,4 @@
-// node pelna.js plik.g17l hd.png klatka.bin|- wyj.png -> cala plansza 960x720 (x2) jak w grze z tlem HD; postacie jako szare figury
+// node pelna.js file.g17l hd.png frame.bin|- out.png - composes the whole level as in the game
 const {execFileSync:X}=require('child_process'),fs=require('fs'),L=require('../../tools/spr_lib.js');const s=fs.readFileSync(__dirname+'/../../tools/g17tex.js','utf8'),rd=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const [,,lv,hd,kl,out]=process.argv,H=rd(hd),W=1920,Hh=1440,o=Buffer.alloc(W*Hh*3);process.chdir(__dirname);
 for(const sx of[0,320])for(const sy of[0,240]){const run=fig=>{const e={...process.env};delete e.FIG;if(fig)e.FIG='1';const a=[lv,'a_320_120.raw',sx,sy,'_pl.raw'].map(String);if(kl!=='-')a.push(kl);const t=X('./test.exe',a,{env:e}).toString();if(!fig)console.log(sx,sy,t.trim().split('\n').pop());return fs.readFileSync('_pl.raw');};

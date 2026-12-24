@@ -1,7 +1,3 @@
-# Batch: wszystkie tekstury postaci/potworow -> 2048.
-# Etap 1: UltraSharp x4 (z gotowych 1024 w postacie_x4_us) -> 4096 -> 2048  => postacie_hd\US_2K
-# Etap 2: Stable Diffusion + ControlNet Tile na 1024 -> przywrocenie pustych pol atlasu -> UltraSharp x4 -> 2048 => postacie_hd\SD_2K
-# Wznawialny: pomija pliki, ktore juz istnieja. Log: batch_all.log
 param([switch]$SkipStage1, [switch]$SkipStage2, [double]$Strength = 0.4, [string[]]$Only)
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName System.Drawing

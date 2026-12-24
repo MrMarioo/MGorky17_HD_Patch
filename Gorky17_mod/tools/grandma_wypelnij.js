@@ -1,10 +1,6 @@
-// node grandma_wypelnij.js in.msh hull_out.json out.msh [dep=0.3] [minY=10] - Grandma: dno rynny pod pokrywami podniesione do wypuklej otoczki odwloka.
-// Punkt ciala jest w rynnie, gdy promien w gore nie trafia w cialo, a wierzch otoczki nad nim jest wyzej o > dep. Nowe y = otoczka, ale min. 0.15 pod spodem pokrywy.
-// Wypisuje liste podniesionych scian do przemalowania (out.msh.sciany.json).
 'use strict';const fs=require('fs'),{readChunks,parseObject,writeObject}=require('./msh_smooth.js');const[inp,hj,out,dp='0.3',my='10']=process.argv.slice(2),DEP=+dp,MY=+my;
 const ch=readChunks(fs.readFileSync(inp)),at=ch.findIndex(c=>c.type===4),o=parseObject(ch[at].raw,ch[at+1].raw,ch[at+2].raw,ch[at+3].raw),H=JSON.parse(fs.readFileSync(hj));
 const isW=v=>v.w.some(x=>x[0]>=22),C=0.25;
-// siatka przyspieszajaca po XZ dla trojkatow
 const grid=(tris)=>{const G=new Map();tris.forEach((t,ti)=>{const xs=t.map(p=>p[0]),zs=t.map(p=>p[2]);for(let gx=Math.floor(Math.min(...xs)/C);gx<=Math.floor(Math.max(...xs)/C);gx++)for(let gz=Math.floor(Math.min(...zs)/C);gz<=Math.floor(Math.max(...zs)/C);gz++){const k=gx+','+gz;if(!G.has(k))G.set(k,[]);G.get(k).push(ti);}});return G;};
 const hitY=(tris,G,p,skip)=>{const L=G.get(Math.floor(p[0]/C)+','+Math.floor(p[2]/C))||[],r=[];for(const ti of L){if(skip&&skip(ti))continue;const[a,b,c]=tris[ti],d=(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);if(Math.abs(d)<1e-12)continue;const l1=((b[2]-c[2])*(p[0]-c[0])+(c[0]-b[0])*(p[2]-c[2]))/d,l2=((c[2]-a[2])*(p[0]-c[0])+(a[0]-c[0])*(p[2]-c[2]))/d,l3=1-l1-l2;if(l1<-1e-6||l2<-1e-6||l3<-1e-6)continue;r.push(l1*a[1]+l2*b[1]+l3*c[1]);}return r;};
 const HT=H.F.map(f=>f.map(i=>H.V[i])),HG=grid(HT);

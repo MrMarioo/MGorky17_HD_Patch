@@ -1,7 +1,6 @@
-// Bron (sztywna, bez kosci): node bron2msh.js in.glb orig.msh out.msh [--tris 4000] [--rot K] [--squash x,y,z] [--scale S] [--move x,y,z] [--turn os,stopnie]
-// --multi: oryginal z kilkoma obiektami: dopasowanie do wszystkich, nowy model w pierwszym, pozostale zwiniete do punktu (0,0,0)
-// Sprawdza 24 obroty + dopasowanie (skala, przesuniecie, maly obrot) do powierzchni oryginalu; --rot K wymusza kandydata z wypisanej listy.
-// Zapisuje out.msh i out.msh.obj (podglad: obiekt oryginalny ma usemtl t0, nowy t1).
+// node bron2msh.js in.glb orig.msh out.msh [--tris 4000] [--rot K] [--squash x,y,z] [--scale S] [--move x,y,z] [--turn axis,deg] [--multi]
+// Fits a rigid weapon to the original: tries 24 rotations, --rot K forces one from the printed list.
+// --multi: original with several objects; the new mesh goes into the first, the others collapse to a point.
 'use strict';
 const fs=require('fs'),{readChunks,parseObject,writeObject}=require('./msh_smooth.js'),{MeshoptSimplifier:MS}=require('meshoptimizer');
 const av=process.argv.slice(2),[inp,of,out]=av,arg=(k,d)=>{const i=av.indexOf(k);return i>=0?av[i+1]:d;},TR=+arg('--tris',4000);
@@ -29,7 +28,6 @@ const rodr=(ax,a)=>{const[x,y,z]=ax,c=Math.cos(a),s=Math.sin(a),t=1-c;return[[t*
   const[a,b]=bb(NV.map(v=>mul(R,v.p).map((x,k)=>x*s+t[k])));return{R,s,t,e:Math.sqrt(e/1000)/dO,a,b};};
  const r1=C.map((R,k)=>({k,...fit(R,false)})).sort((a,b)=>a.e-b.e),c=r1.slice(0,5).map(x=>({k:x.k,...fit(C[x.k],true)})).sort((a,b)=>a.e-b.e);console.log(out.split(/[\\/]/).pop(),'tr',NF.length,'w',NV.length,'| obroty:',c.map(x=>`${x.k}:${(x.e*100).toFixed(2)}`).join(' '));
  let F=arg('--rot')!==undefined?fit(C[+arg('--rot')],!av.includes('--axis')):c[0];const sc=+arg('--scale',1),mv=arg('--move','0,0,0').split(',').map(Number),tn=arg('--turn');
- // dodatkowa skala i obrot wzgledem punktu dloni (0,0,0)
  let X=v=>mul(F.R,v).map((x,k)=>x*F.s+F.t[k]);let D=[[1,0,0],[0,1,0],[0,0,1]];if(tn)for(const q of tn.split(';')){const[o,a]=q.split(',');D=mm(rodr([+(o==='x'),+(o==='y'),+(o==='z')],a*Math.PI/180),D);}
  const sq=arg('--squash','1,1,1').split(',').map(Number);for(const v of NV)v.p=mul(D,X(v.p)).map((x,k)=>x*sc*sq[k]+mv[k]);
  const vol=(V,Fc)=>Fc.reduce((s,f)=>{const[a,b,c]=f.map(i=>V[i].p);return s+a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]);},0);const vo=vol(O.verts,O.faces),vn=vol(NV,NF);if(vo*vn<0)NF.forEach(f=>f.reverse());

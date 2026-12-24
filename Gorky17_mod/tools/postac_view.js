@@ -1,4 +1,3 @@
-// node postac_view.js katalog(przed/ po/) out.png model[:yaw],... - kazda postac: gora PRZED, dol PO, po 2 ujecia (przod, tyl), ta sama kamera i skala
 const fs=require('fs'),{readChunks,parseObject}=require('./msh_smooth.js'),L=require('./spr_lib.js');const s=fs.readFileSync(__dirname+'/g17tex.js','utf8'),readPng=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const[dir,out,ls]=process.argv.slice(2),N=ls.split(','),cw=260,ch=400,CW=cw*2,W=CW*N.length,H=ch*2,O=Buffer.alloc(W*H*3,48);
 const ld=(k,m)=>{const c=readChunks(fs.readFileSync(`${dir}/${k}/${m}.msh`)),tx=c.filter(x=>x.type===9).map(x=>x.raw.toString('latin1').match(/[\w#@.]+(?=\.3df)/i)[0].toLowerCase()),r=[];c.forEach((x,i)=>{if(x.type===4)r.push({...parseObject(x.raw,c[i+1].raw,c[i+2].raw,c[i+3].raw),t:readPng(`${dir}/${k}/${tx[r.length]}.png`)});});return r;};

@@ -1,4 +1,3 @@
-// test nakladki ostrych ikon na tym samym dgVoodoo co gra: test.exe okno|pelny 0|1 (0 = bez nakladki) zrzut.bmp
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_SECURE_NO_WARNINGS
 #define CINTERFACE
@@ -42,7 +41,7 @@ int main(int ac, char** av) {
     LARGE_INTEGER q0, q1, qf; QueryPerformanceFrequency(&qf); double sum = 0; int N = 120;
     static WORD bg[480][640]; for (int y = 0; y < 480; y++) for (int x = 0; x < 640; x++) { unsigned h = (x * 73856093u) ^ (y * 19349663u); h ^= h >> 13; bg[y][x] = (WORD)(((4 + (h & 1)) << 11) | ((10 + (h >> 1 & 3)) << 5) | (5 + (h >> 3 & 1))); }
     for (int n = 0; n < N; n++) { MSG m; while (PeekMessageA(&m, NULL, 0, 0, PM_REMOVE)) DispatchMessageA(&m); if (n == 20) sum = 0; QueryPerformanceCounter(&q0);
-        if (on) { DDBLTFX fx; memset(&fx, 0, sizeof fx); fx.dwSize = sizeof fx; fx.dwFillColor = 0xF81F; CK(IDirectDrawSurface4_Blt(bk, NULL, NULL, NULL, DDBLT_COLORFILL | DDBLT_WAIT, &fx)); }   // poprawka
+        if (on) { DDBLTFX fx; memset(&fx, 0, sizeof fx); fx.dwSize = sizeof fx; fx.dwFillColor = 0xF81F; CK(IDirectDrawSurface4_Blt(bk, NULL, NULL, NULL, DDBLT_COLORFILL | DDBLT_WAIT, &fx)); }
         memset(&d, 0, sizeof d); d.dwSize = sizeof d; CK(IDirectDrawSurface4_Lock(bk, NULL, &d, DDLOCK_WAIT, NULL)); for (int y = 0; y < 480; y++) memcpy((BYTE*)d.lpSurface + y * d.lPitch, bg[y], 1280); IDirectDrawSurface4_Unlock(bk, NULL);
         if (n < 40) { IDirect3DDevice3_BeginScene(dev); for (int i = 0; i < 12; i++) { float X = 60 + i * 40 + i / 6.f, Y = 60 + i * 30 + i / 6.f, W[2] = {.34f, 300}, H[2] = {300, .34f}; for (int k = 0; k < 2; k++) { D3DTLVERTEX t[4]; memset(t, 0, sizeof t); for (int j = 0; j < 4; j++) { t[j].sx = X + (j & 1 ? W[k] : 0); t[j].sy = Y + (j & 2 ? H[k] : 0); t[j].rhw = 1; t[j].color = 0xFFFF8020; } IDirect3DDevice3_SetRenderState(dev, D3DRENDERSTATE_CULLMODE, D3DCULL_NONE); CK(IDirect3DDevice3_DrawPrimitive(dev, D3DPT_TRIANGLESTRIP, D3DFVF_TLVERTEX, t, 4, 0)); } } IDirect3DDevice3_EndScene(dev); }
         if (getenv("DRUGI")) { memset(&d, 0, sizeof d); d.dwSize = sizeof d; CK(IDirectDrawSurface4_Lock(bk, NULL, &d, DDLOCK_WAIT, NULL)); for (int y = 0; y < 18; y++) for (int x = 0; x < 12; x++) ((WORD*)((BYTE*)d.lpSurface + (440 + y) * d.lPitch))[20 + n / 4 + x] = 0x07FF; IDirectDrawSurface4_Unlock(bk, NULL); }

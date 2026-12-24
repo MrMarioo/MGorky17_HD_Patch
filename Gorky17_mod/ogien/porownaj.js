@@ -1,4 +1,3 @@
-// node porownaj.js orig_dir lista.dsc|- nowe_3df_dir out.png - klatki oryginalu (gora) i nowe (dol) na tle planszy
 const fs=require('fs'),L=require('../tools/spr_lib.js');const s=fs.readFileSync(__dirname+'/../tools/g17tex.js','utf8');const rd=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const [od,dsc,nd,out]=process.argv.slice(2);const fr=fs.readFileSync(dsc,'utf8').split(/\r?\n/).filter(l=>/\.3df$/i.test(l)).filter((v,i,a)=>a.indexOf(v)===i);
 const bg=rd(__dirname+'/../swiatlo/tlo_citadel/o.png');const G=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return {decode3df,parse3df};')(require);

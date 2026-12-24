@@ -1,6 +1,3 @@
-// Kamera planszy 01__port_truck, odczytana z pamieci gry 2026-12-21 (kamera_truck.bin = 0x5B2A00..0x5B2B00 przy przewinieciu 0,122).
-// Rzut jak w grze 0x496760: swiat*0.0057 (x, z, y) -> macierz 0x5B2A60 + 0x5B2A50 -> ekran 640x480; tlo = ekran + przewiniecie.
-// Glebia tla (.zbf) na ziemi: zbf = 242980.1 + 244216.4*Zc (sredni blad 74, ponizej skoku 256). Ziemia: z = -152.
 const fs=require('fs'),m=fs.readFileSync(__dirname+'/kamera_truck.bin'),F=o=>m.readFloatLE(o);
 const M=[...Array(9)].map((_,i)=>F(0x60+4*i)),T=[0,1,2].map(i=>F(0x50+4*i)),S=.0057,SX=0,SY=122;
 const inv=(()=>{const[a,b,c,d,e,f,g,h,i]=M,A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g,D=a*A+b*B+c*C;return[A,-(b*i-c*h),b*f-c*e,B,a*i-c*g,-(a*f-c*d),C,-(a*h-b*g),a*e-b*d].map(x=>x/D);})();

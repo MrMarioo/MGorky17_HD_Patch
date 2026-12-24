@@ -1,5 +1,3 @@
-// node grandma_zloto.js in.msh tex.png out.png [minY=15] [margines=1.3] - Grandma: wierzch odwloka pod pokrywami (widoczny po podniesieniu)
-// przemalowany na zloty pancerz: jasnosc zostaje (segmenty), kolor z palety zlota oryginalnej tekstury. Tylko piksele, ktorych nie uzywa inna sciana.
 'use strict';const fs=require('fs'),zlib=require('zlib'),{readChunks,parseObject}=require('./msh_smooth.js');const[inp,texf,out,my='15',mg='1.3']=process.argv.slice(2),MY=+my,MG=+mg;
 const ps=fs.readFileSync(__dirname+'/obj_preview_tex.js','utf8').split('\n');const rp=new Function('fs','zlib',ps.slice(3,7).join('\n')+';return readPng;')(fs,zlib),T=rp(texf);
 const ch=readChunks(fs.readFileSync(inp)),at=ch.findIndex(c=>c.type===4),o=parseObject(ch[at].raw,ch[at+1].raw,ch[at+2].raw,ch[at+3].raw);
@@ -11,7 +9,6 @@ const W=T.w,H=T.h,mS=new Uint8Array(W*H),mO=new Uint8Array(W*H);
 const ras=(f,m)=>{const q=f.map(i=>[o.verts[i].uv[0]*W,o.verts[i].uv[1]*H]);const x0=Math.max(0,Math.floor(Math.min(...q.map(a=>a[0])))-1),x1=Math.min(W-1,Math.ceil(Math.max(...q.map(a=>a[0])))+1),y0=Math.max(0,Math.floor(Math.min(...q.map(a=>a[1])))-1),y1=Math.min(H-1,Math.ceil(Math.max(...q.map(a=>a[1])))+1);
  const[a,b,c]=q,d=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);if(Math.abs(d)<1e-9)return;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const px=x+.5,py=y+.5,l1=((b[1]-c[1])*(px-c[0])+(c[0]-b[0])*(py-c[1]))/d,l2=((c[1]-a[1])*(px-c[0])+(a[0]-c[0])*(py-c[1]))/d,l3=1-l1-l2,e=-1.5/Math.sqrt(Math.abs(d));if(l1>=e&&l2>=e&&l3>=e)m[y*W+x]=1;}};
 o.faces.forEach((f,i)=>ras(f,sel[i]?mS:mO));let n=0,sh=0;for(let i=0;i<W*H;i++){if(mS[i]){if(mO[i])sh++;else n++;}}
-// paleta zlota: piksele pancerza (kosc 2) posortowane po jasnosci
 const gold=[];for(let i=0;i<W*H;i+=7){const k=i*T.ch,r=T.px[k],g=T.px[k+1],b=T.px[k+2];if(r>g*1.15&&r>b*1.8&&r>70)gold.push([r,g,b,.3*r+.59*g+.11*b]);}gold.sort((a,b)=>a[3]-b[3]);
 const lum=[];for(let i=0;i<W*H;i++)if(mS[i]&&!mO[i]){const k=i*T.ch;lum.push(.3*T.px[k]+.59*T.px[k+1]+.11*T.px[k+2]);}const ls=lum.slice().sort((a,b)=>a-b);
 const rank=l=>{let lo=0,hi=ls.length;while(lo<hi){const m=(lo+hi)>>1;if(ls[m]<l)lo=m+1;else hi=m;}return lo/ls.length;};

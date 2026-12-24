@@ -1,5 +1,3 @@
-// node garcia_test.js strzela | normalnie | stan - wylacznik testowy: atak wrecz Garcii zamieniony na karabin (wp_garciashort.ss w nakladce mod\dat\common\other.dat)
-// zmienia tylko tresc tego jednego pliku w paczce, ten sam rozmiar; oryginal z dat\ zostaje nietkniety i sluzy do przywrocenia
 const fs=require('fs'),G='D:/Steam/steamapps/common/Gorky 17/',M=G+'mod/dat/common/other.dat',O=G+'dat/common/other.dat',N='classes\\wp_garciashort.ss';
 const znajdz=(f)=>{const fd=fs.openSync(f,'r'),h=Buffer.alloc(4);fs.readSync(fd,h,0,4,0);const n=h.readUInt32LE(0),t=Buffer.alloc(n*128);fs.readSync(fd,t,0,t.length,32);const R=[];for(let i=0;i<n;i++){const r=t.subarray(i*128,i*128+128);if(r.toString('latin1',16).split('\0')[0].toLowerCase()===N)R.push([r.readUInt32LE(0),r.readUInt32LE(4)]);}if(R.length!==1)throw Error(f+': wpisow '+R.length);const b=Buffer.alloc(R[0][1]);fs.readSync(fd,b,0,b.length,R[0][0]);fs.closeSync(fd);return {o:R[0][0],b};};
 const org=znajdz(O),mod=znajdz(M);const T='nameID=67;\r\nfuncID=3;\r\nlongAttack=1;\r\nattackEffectDelay=10;\r\nsecondaryWeapon=1;\r\nclassType=102;\r\nmax_damage=30;\r\ntype=6;';

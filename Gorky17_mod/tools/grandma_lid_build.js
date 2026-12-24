@@ -1,5 +1,3 @@
-// node grandma_lid_build.js in.msh lid_in.json lid_out.json out.msh "u0,v0,u1,v1" - sklada kapsel z Blendera do msh:
-// usuwa trojkaty rynny, dodaje kapsel (UV: rzut z gory, z -> u, x -> v, w podany prostokat), wagi kapsla z najblizszego usunietego punktu rynny.
 'use strict';const fs=require('fs'),{readChunks,parseObject,writeObject}=require('./msh_smooth.js');const[inp,ji,jo,out,rs]=process.argv.slice(2),R=rs.split(',').map(Number);
 const ch=readChunks(fs.readFileSync(inp)),at=ch.findIndex(c=>c.type===4),o=parseObject(ch[at].raw,ch[at+1].raw,ch[at+2].raw,ch[at+3].raw);
 const I=JSON.parse(fs.readFileSync(ji)),O=JSON.parse(fs.readFileSync(jo));const isW=v=>v.w.some(x=>x[0]>=22),key=v=>v.p.map(x=>x.toFixed(4)).join();

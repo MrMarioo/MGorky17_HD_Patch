@@ -1,4 +1,3 @@
-// node sklad.js wynik.raw(.kg obok) sx sy hd_2880.png out.png  -> podglad tla HD ze swiatlem, tak jak w grze (okno 1920x1440)
 const fs = require('fs'), L = require('../../tools/spr_lib.js'); const s = fs.readFileSync(__dirname + '/../../tools/g17tex.js', 'utf8');
 const rd = new Function('require', s.slice(0, s.indexOf('// ---------- commands')).replace("'use strict';", '') + ';return readPng;')(require);
 const [, , raw, SX, SY, hdf, out] = process.argv; const sx = +SX, sy = +SY, H = rd(hdf), kg = fs.readFileSync(raw + '.kg'), W = 1920, Hh = 1440;

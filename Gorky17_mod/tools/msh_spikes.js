@@ -61,7 +61,6 @@ function cone(vi, dir, len, rad, opts = {}) {
   added++;
 }
 
-// horn: zakrzywiony kolec/szpon z kilku pierscieni (grubszy u podstawy, wygiety w strone bend)
 function horn(vi, dir, len, rad, bend, opts = {}) {
   const base = V[vi], sides = LITE ? 3 : (opts.sides || 5), segs = LITE ? 1 : (opts.segs || 3), d = norm(dir), bw = LITE ? [[base.w[0][0], 100]] : base.w;
   const bd = bend ? norm(sub(bend, mul(d, dot(bend, d)))) : [0, 0, 0], k = opts.curve ?? 0.45;
@@ -95,22 +94,17 @@ if (V2) {
   let k = 0;
   for (let z = 3.2; z > zmin + 0.4; z -= 0.42, k++) { const c = slice(z); if (!c.length) continue;
     const top = c.reduce((a, b) => V[a].p[1] > V[b].p[1] ? a : b), t = (3.2 - z) / (3.2 - zmin);
-    // zachodzace na siebie plyty pancerza wzdluz grzbietu
     horn(top, add(BACK, mul(UP, 0.25)), SC * (0.55 - 0.3 * t), SC * (0.42 - 0.25 * t), UP, { sides: 4, segs: 2, flat: 0.18, flatAxis: [1, 0, 0], curve: 0.15, taper: 0.5 });
-    // grube, wygiete do tylu kolce (co drugi segment na ogonie)
     if (t < 0.5 || k % 2 === 0) horn(top, add(UP, mul(BACK, 0.35 + t * 0.5)), SC * (t < 0.3 ? 0.9 + t * 1.6 : 1.4 * (1 - t) + 0.3), SC * (0.17 + 0.1 * (1 - t)), BACK, { curve: 0.4 });
     if (t > 0.45) for (const sx of [-1, 1]) { const side = c.reduce((a, b) => (V[a].p[0] * sx > V[b].p[0] * sx ? a : b));
       horn(side, add(add([sx, 0, 0], mul(BACK, 0.9)), mul(UP, 0.25)), SC * 0.5 * (1.2 - t), SC * 0.08, BACK, { sides: 4, segs: 2 }); }
   }
-  // duzy grzebien-helm: 3 wielkie rogi odchylone do tylu + 2 boczne
   const head = idx.filter(i => dom(V[i]) === 3).sort((a, b) => V[b].p[1] - V[a].p[1]);
   const picked = []; for (const i of head) { if (picked.every(j => Math.hypot(...sub(V[i].p, V[j].p)) > 0.3)) picked.push(i); if (picked.length === 5) break; }
   picked.forEach((vi, n) => horn(vi, add(add(UP, mul(BACK, 0.9)), mul(VN[vi], 0.5)), SC * [1.7, 1.2, 0.9, 0.6, 0.6][n], SC * 0.22, BACK, { curve: 0.3 }));
-  // kolce na barkach i biodrach
   for (const b of [14, 17, 4, 7]) { const c = idx.filter(i => dom(V[i]) === b).sort((a, z) => V[z].p[1] - V[a].p[1]);
     const pk = []; for (const i of c) { if (pk.every(j => Math.hypot(...sub(V[i].p, V[j].p)) > 0.35)) pk.push(i); if (pk.length === 2) break; }
     pk.forEach((vi, n) => horn(vi, add(add(UP, mul(BACK, 0.8)), mul(VN[vi], 0.7)), SC * (0.95 - n * 0.2), SC * 0.13, BACK, { curve: 0.45 })); }
-  // dlugie, zakrzywione szpony: 4 na stope
   for (const [leaf, parent] of [[6, 5], [9, 8], [16, 15], [19, 18]]) { const c = idx.filter(i => dom(V[i]) === leaf); if (!c.length) continue;
     const pp = bones[parent], tip = c.reduce((a, b) => Math.hypot(...sub(V[a].p, pp)) > Math.hypot(...sub(V[b].p, pp)) ? a : b);
     let fwd = sub(V[tip].p, pp); fwd[1] = 0; fwd = norm(fwd); const side = norm(cross(UP, fwd));

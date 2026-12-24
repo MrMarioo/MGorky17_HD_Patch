@@ -1,4 +1,3 @@
-// node grandma_hull_prep.js in.msh lid_in.json tex.png out.json [zmax=7.5] - punkty do otoczki: usunieta skorupa + reszta ciala w tylnej czesci, bez resztek skrzydel (kolor) i bez nog
 'use strict';const fs=require('fs'),zlib=require('zlib'),{readChunks,parseObject}=require('./msh_smooth.js');const[inp,ji,texf,out,zm='7.5']=process.argv.slice(2),ZM=+zm;
 const ps=fs.readFileSync(__dirname+'/obj_preview_tex.js','utf8').split('\n');const rp=new Function('fs','zlib',ps.slice(3,7).join('\n')+';return readPng;')(fs,zlib),T=rp(texf);
 const ch=readChunks(fs.readFileSync(inp)),at=ch.findIndex(c=>c.type===4),o=parseObject(ch[at].raw,ch[at+1].raw,ch[at+2].raw,ch[at+3].raw);

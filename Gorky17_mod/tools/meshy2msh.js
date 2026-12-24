@@ -1,5 +1,4 @@
 // Meshy/any GLB (single mesh, no rig) -> Gorky 17 .msh using the original model's skeleton.
-// node meshy2msh.js in.glb orig.msh out.msh [--tris 10000] [--main K] [--fity: rozciagnij Y do wysokosci oryginalu PRZED wagami]
 //  - simplifies with meshoptimizer (UV seams kept), aligns to the original (height, feet, x/z centre),
 //  - skin weights: closest point on the original mesh surface (all objects), barycentric mix of its weights,
 //  - writes the new mesh into the largest original object; the other objects are collapsed to one point (hidden),

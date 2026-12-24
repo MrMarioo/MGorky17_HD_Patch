@@ -1,5 +1,5 @@
-// node msh_cut_cap.js in.msh tex.png out.msh "nasiono" "obszar" minG-R u,v
-// usuwa jak msh_cut_grow, potem zamyka nowe dziury wachlarzem do srodka dziury (UV wszystkich punktow latki = u,v, np. punkt na skorze glowy)
+// node msh_cut_cap.js in.msh tex.png out.msh "seed" "area" minG-R u,v
+// Same selection as msh_cut_grow, then closes the new holes with fans; every cap vertex gets UV u,v.
 'use strict';const fs=require('fs'),{readChunks,parseObject,writeObject}=require('./msh_smooth.js');const s=fs.readFileSync(__dirname+'/g17tex.js','utf8'),readPng=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const[inp,tex,out,seed,area,mg,uvs]=process.argv.slice(2),S=new Function('x','y','z','return '+seed),A=new Function('x','y','z','return '+area),T=readPng(tex),UV=uvs.split(',').map(Number);
 const ch=readChunks(fs.readFileSync(inp)),at=ch.findIndex(c=>c.type===4),o=parseObject(ch[at].raw,ch[at+1].raw,ch[at+2].raw,ch[at+3].raw);
@@ -9,7 +9,6 @@ const del=new Uint8Array(o.faces.length),q=[];o.faces.forEach((f,j)=>{if(S(...ce
 while(q.length){const j=q.pop();for(const i of o.faces[j])for(const k of vf.get(key(i))){if(del[k])continue;if(A(...cen(o.faces[k]))&&col(o.faces[k])>+mg){del[k]=1;q.push(k);}}}
 const edges=fs_=>{const E=new Map();for(const f of fs_)for(let a=0;a<3;a++){const p=key(f[a]),r=key(f[(a+1)%3]),k=p<r?p+'|'+r:r+'|'+p;E.set(k,(E.get(k)||0)+1);}return E;};
 const E0=edges(o.faces),keepF=o.faces.filter((f,j)=>!del[j]),E1=edges(keepF);
-// nowe krawedzie brzegu, skierowane zgodnie z pozostalymi trojkatami
 const firstV=new Map();o.verts.forEach((v,i)=>{const k=key(i);if(!firstV.has(k))firstV.set(k,i);});const nxt=new Map();
 for(const f of keepF)for(let a=0;a<3;a++){const p=key(f[a]),r=key(f[(a+1)%3]),k=p<r?p+'|'+r:r+'|'+p;if(E1.get(k)===1&&E0.get(k)===2)nxt.set(r,p);}
 const V=o.verts.slice(),F=keepF.slice(),seen=new Set();let loops=0;

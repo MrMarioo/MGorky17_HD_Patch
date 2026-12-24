@@ -1,4 +1,3 @@
-// node pozy.js model yaw,yaw.. wynik.png klatka,klatka,klatka [wygladzanie] - gora oryginal, dol nowy, te same klatki prawdziwej animacji, kamera, skala i swiatlo
 const fs=require('fs'),A=require('../tools/anim_lib.js'),{readChunks}=require('../tools/msh_smooth.js'),L=require('../tools/spr_lib.js');const s=fs.readFileSync(__dirname+'/../tools/g17tex.js','utf8'),readPng=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const[m,ys,out,ks,SS]=process.argv.slice(2),S=+(SS||4),K=ks.split(',').map(Number),N=K.length,YW=ys.split(',').map(Number),W=1920,H=1080,CW=W/N,CH=540,top=62,bot=52,pit=+(process.env.PIT||.18);
 const B=A.bfr(`${__dirname}/ruch/${m}.bfr`),cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],sub=(a,b)=>a.map((v,i)=>v-b[i]),nr=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l);};

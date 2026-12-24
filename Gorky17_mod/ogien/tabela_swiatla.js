@@ -1,7 +1,6 @@
-// node tabela_swiatla.js > ../swiatlo/gpu/ex_tab.h - dla kazdej klatki efektu ognia: sila (0..1 wzgledem najjasniejszej) i srodek ciezkosci ognia w teksturze (u,v)
-// bierze pliki, ktore ida do gry (raw_all), a gdy ich nie ma, oryginal
+// node tabela_swiatla.js > ../swiatlo/gpu/ex_tab.h - light strength and centre (u,v) for every fire effect frame
 const fs=require('fs'),path=require('path');const s=fs.readFileSync(__dirname+'/../tools/g17tex.js','utf8');const g=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return {decode3df,parse3df};')(require);
-const E=['explosion1','explosion','molotov','kulaexpl','napalm','flame','flame2'];   // kolejnosc jak EX_T w g17mod.c
+const E=['explosion1','explosion','molotov','kulaexpl','napalm','flame','flame2'];
 const raw=__dirname+'/../modele/raw_all/gfx_3d/effects/';
 const out=['// wygenerowane przez ogien/tabela_swiatla.js','static const float EX_K[7][100] = {'],U=['static const float EX_U[7][100] = {'],V=['static const float EX_V[7][100] = {'];
 for(const e of E){const fr=fs.readFileSync(__dirname+'/orig/'+e+'/'+e+'.dsc','utf8').split(/\r?\n/).filter(l=>/\.3df$/i.test(l)).filter((v,i,a)=>a.indexOf(v)===i);

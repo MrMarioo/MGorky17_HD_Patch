@@ -1,5 +1,3 @@
-// node ikona_hd.js model.obj tekstura.png plik.spr wynik.hdi podglad.png [obrot_y stopnie] [jasnosc] - ostra ikona 3x z modelu 3D, wpasowana w obrys kazdej klatki .spr
-// .hdi: 'HDI1', u32 klatek, 32 B naglowka spr do rozpoznania, potem na klatke: u32 w,h (male), u32 skala, piksele BGRA (w*skala x h*skala)
 const fs=require('fs'),L=require('../../tools/spr_lib.js');const s=fs.readFileSync(__dirname+'/../../tools/g17tex.js','utf8'),readPng=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const[mf,tf,sf,out,pv,ry='0',gain='1']=process.argv.slice(2),K=3,SS=4;const V=[],T=[],F=[];for(const l of fs.readFileSync(mf,'utf8').split('\n')){const a=l.split(/\s+/);if(a[0]==='v')V.push(a.slice(1,4).map(Number));else if(a[0]==='vt')T.push(a.slice(1,3).map(Number));else if(a[0]==='f')F.push(a.slice(1,4).map(x=>x.split('/').slice(0,2).map(n=>n-1)));}
 const t=readPng(tf),c=Math.cos(ry*Math.PI/180),q=Math.sin(ry*Math.PI/180),P=V.map(([x,y,z])=>[x*c+z*q,y,-x*q+z*c]);let lo=[1e9,1e9],hi=[-1e9,-1e9];for(const p of P)for(let k=0;k<2;k++){lo[k]=Math.min(lo[k],p[k]);hi[k]=Math.max(hi[k],p[k]);}
@@ -14,6 +12,5 @@ for(const f of S.fr){const m=L.img(f);let x0=1e9,y0=1e9,x1=-1,y1=-1;for(let y=0;
  for(let r=0;r<2;r++)for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;if(o[i+3])continue;let g=[0,0,0],n=0;for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=w||Y>=h)continue;const j=(Y*w+X)*4;if(o[j+3]>0){for(let e=0;e<3;e++)g[e]+=o[j+e];n++;}}if(n&&r===0)for(let e=0;e<3;e++)o[i+e]=g[e]/n;}
  const hd=Buffer.alloc(12);hd.writeUInt32LE(m.w);hd.writeUInt32LE(m.h,4);hd.writeUInt32LE(K,8);parts.push(hd,o);prev.push([m,o]);}
 fs.writeFileSync(out,Buffer.concat(parts));
-// podglad: lewa/prawa = kolejne klatki, gora mala x3, dol ostra
 const PW=prev.reduce((a,[m])=>a+m.w*K+20,0),PH=Math.max(...prev.map(([m])=>m.h))*K*2+30,R=Buffer.alloc(PW*PH*3,62);let X=10;for(const[m,o]of prev){for(let y=0;y<m.h*K;y++)for(let x=0;x<m.w*K;x++){const i=(y/K|0)*m.w+(x/K|0);if(m.a[i])m.rgb.copy(R,((y+10)*PW+X+x)*3,i*3,i*3+3);const j=(y*m.w*K+x)*4,k=((y+PH/2+5|0)*PW+X+x)*3,a=o[j+3]/255;for(let e=0;e<3;e++)R[k+e]=R[k+e]*(1-a)+o[j+2-e]*a;}X+=m.w*K+20;}
 fs.writeFileSync(pv,L.png({w:PW,h:PH,rgb:R,a:Buffer.alloc(PW*PH,255)}));

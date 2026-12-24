@@ -1,4 +1,4 @@
-# blender -b --python lid.py -- in.json out.json [dome=1.2] [maxEdge=0.6] : usuwa trojkaty rynny, zamyka dziure, dzieli, wygladza (brzeg nieruchomy), wypycha w gore
+# blender -b --python lid.py -- in.json out.json [dome=1.2] [maxEdge=0.6] - removes the trough triangles and closes the opening
 import bpy,bmesh,json,sys,math
 a=sys.argv[sys.argv.index('--')+1:];src,dst=a[0],a[1];DOME=float(a[2]) if len(a)>2 else 1.2;ME=float(a[3]) if len(a)>3 else 0.6
 d=json.load(open(src));bm=bmesh.new();OL=bm.verts.layers.int.new('oid');FL=bm.faces.layers.int.new('lid')

@@ -1,4 +1,3 @@
-// node hd_tlo.js obraz.png(2880x2160, powiekszony obraz tla x3) wyj.g17h  -> plik tla HD dla hdtlo.h
 const fs = require('fs'); const s = fs.readFileSync(__dirname + '/../../tools/g17tex.js', 'utf8');
 const readPng = new Function('require', s.slice(0, s.indexOf('// ---------- commands')).replace("'use strict';", '') + ';return readPng;')(require);
 const im = readPng(process.argv[2]), W = im.w, H = im.h, k = 3; if (W % k || H % k) throw 'zly rozmiar';

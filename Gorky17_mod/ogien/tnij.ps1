@@ -1,4 +1,3 @@
-# tnij.ps1 <folder_wynikow> <liczba_klatek> <wyj_512> : wynik_1.jpeg, wynik_2.jpeg... po 6 klatek (3x2) -> klatkaNN.png 512x512
 param($D, [int]$Ile, $O, [int]$Wys = 1)
 Add-Type -A System.Drawing; New-Item -ItemType Directory -Force $O | Out-Null
 for ($n = 0; $n -lt $Ile; $n++) { $w = [math]::Floor($n / 6) + 1; $k = $n % 6; $m = [Drawing.Image]::FromFile("$D\wynik_$w.jpeg"); $cw = [int]($m.Width / 3)

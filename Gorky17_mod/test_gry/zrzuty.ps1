@@ -1,4 +1,3 @@
-# Zrzut co 4 s, TYLKO gdy na wierzchu jest gorky17. Pliki zostaja na tym komputerze.
 Add-Type -AssemblyName System.Drawing,System.Windows.Forms
 Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();}'
 [void][W]::SetProcessDPIAware(); $d="$PSScriptRoot\zrzuty"; $byla=$false; $end=(Get-Date).AddMinutes(60); $i=0

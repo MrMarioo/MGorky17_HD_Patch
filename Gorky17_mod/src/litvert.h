@@ -1,6 +1,4 @@
-// Swiatlo na wierzcholku modelu: zamiennik 0x47E780 (fastcall: ecx = wierzcholek 20 B: x,y,z, kolor +0xC, polysk +0x10), te same wzory w SSE.
-// Lampy modelu: wskazniki 0x603A00, liczba 0x6039FC; lampa: 0..8 pozycja w ukladzie modelu, C..14 kolor, 18 1/zasieg^2, 1C moc polysku.
-// Polysk daje, jak w oryginale, tylko ostatnia swiecaca lampa. Proba zgodnosci z oryginalnym kodem: src\test_lit
+// SSE replacement for the per-vertex lighting at 0x47E780 (fastcall, ecx = 20-byte vertex).
 #include <xmmintrin.h>
 #include <emmintrin.h>
 static void __fastcall h_LitVert(float* v) {

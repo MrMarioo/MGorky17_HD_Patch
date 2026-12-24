@@ -1,9 +1,7 @@
-# Stable Diffusion 1.5 (Realistic Vision 6) + ControlNet Tile przez stable-diffusion.cpp (Vulkan).
-# Wejscie: tekstury po UltraSharp x4 (1024 px). ControlNet Tile trzyma uklad atlasu, img2img (strength) dorysowuje detal.
 param(
   [string[]]$Names = @('haund','sfinks'),
-  [double]$Strength = 0.4,          # ile wolno zmienic (0.3 = delikatnie, 0.5 = mocno)
-  [double]$Control = 0.9,           # jak mocno trzymac sie oryginalu
+  [double]$Strength = 0.4,
+  [double]$Control = 0.9,
   [int]$Steps = 25,
   [double]$Cfg = 6,
   [int]$Seed = 17,

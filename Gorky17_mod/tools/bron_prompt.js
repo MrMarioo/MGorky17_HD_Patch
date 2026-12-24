@@ -1,5 +1,3 @@
-// node bron_prompt.js bronie.json - dopisuje prompty broni do PROMPTY.md i pozycje "Czeka na GLB" do CLAUDE.md
-// wpis: {n:numer,t:nazwa,f:plik,g:model i tekstura,e:[elementy],z:zakazy PL,m:opis EN,d:zakazy EN}
 const fs=require('fs'),D='C:/Users/Mario/Documents/gorky17_main_mod_folder/',W=JSON.parse(fs.readFileSync(process.argv[2],'utf8')),q='```',m='## Ikony i portrety z menu';let t=fs.readFileSync(D+'PROMPTY.md','utf8');if(t.split(m).length!==2||W.some(w=>t.includes(`## Broń ${w.n}:`)))throw Error('naglowek');
 const s=W.map(w=>`## Broń ${w.n}: ${w.t}
 

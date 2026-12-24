@@ -1,4 +1,4 @@
-// node bron_view.js lista.txt out.png nazwa1,nazwa2,... [katalog=nowe] - dla kazdej broni wiersz: bok, gora, tyl boku; gorny pas oryginal, dolny nowy; krzyzyk = punkt dloni (0,0,0)
+// node bron_view.js list.txt out.png name1,name2,... [dir=nowe] - original above, new below; the cross marks the hand at (0,0,0)
 const fs=require('fs'),{readChunks,parseObject}=require('./msh_smooth.js'),L=require('./spr_lib.js');const s=fs.readFileSync(__dirname+'/g17tex.js','utf8'),readPng=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
 const[li,out,ns,dir='nowe']=process.argv.slice(2),M=new Map(fs.readFileSync(li,'utf8').trim().split(/\r?\n/).map(l=>l.trim().split(/\s+/)).map(a=>[a[1],a])),N=ns.split(','),cw=600,ch=250,W=cw*3,H=N.length*(ch*2+10),O=Buffer.alloc(W*H*3,48);
 const ld=f=>{const c=readChunks(fs.readFileSync(f)),i=c.findIndex(x=>x.type===4);return parseObject(c[i].raw,c[i+1].raw,c[i+2].raw,c[i+3].raw);};

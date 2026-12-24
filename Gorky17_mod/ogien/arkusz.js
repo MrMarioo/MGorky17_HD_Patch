@@ -1,4 +1,3 @@
-// node arkusz.js katalog_efektow out.png - wszystkie klatki 3df kazdego efektu, wiersz na efekt, na szachownicy
 const fs=require('fs'),path=require('path'),L=require('../tools/spr_lib.js');const s=fs.readFileSync(__dirname+'/../tools/g17tex.js','utf8');
 const g=new Function('require',s.slice(0,s.indexOf('// ---------- commands')).replace("'use strict';",'')+';return {decode3df,parse3df};')(require);
 const [dir,out]=process.argv.slice(2),C=96,rows=[];

@@ -1,7 +1,4 @@
-// Kamera planszy z pliku .lev (initCamera: view, aim, angle, backPlane) i .cfg tla (v, t, tl) - bez odczytu pamieci gry.
-// Wzory z kodu gry: 0x42d173 (kat -> tan, szerokosc tla 0x54c078), 0x4415d0 (sx = 1/(rt(1-back)), sz = 1/(1-back)),
-// glebia tla 0x41cf89: zbf = 0 na odleglosci |v-t| + tl, 65536 na |v-t| (nachylenie x0.99063 wg pomiaru na truck).
-// Sprawdzone na 01__port_truck wzgledem kamery odczytanej z pamieci (kamera.js).
+// Level camera from .lev (initCamera) and the background .cfg (v, t, tl). Formulas from 0x42d173, 0x4415d0 and 0x41cf89.
 const fs=require('fs');
 module.exports=(lev,cfg,W,H,S=.0057)=>{const L=fs.readFileSync(lev,'latin1'),g=k=>+L.match(new RegExp('\\b'+k+'\\s*=\\s*([-\\d.]+)'))[1];
  const C=Object.fromEntries(fs.readFileSync(cfg,'latin1').split(/\r?\n/).filter(Boolean).map(l=>l.trim().split(/\s+/)).map(([k,v])=>[k,+v]));

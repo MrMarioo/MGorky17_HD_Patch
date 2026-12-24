@@ -1,4 +1,4 @@
-# blender -b --python hull.py -- in.json out.json [maxEdge=0.5] [minNy=0.15] : otoczka wypukla punktow, zostaje wierzch (normalne w gore), podzielony na drobne trojkaty
+# blender -b --python hull.py -- in.json out.json [maxEdge=0.5] [minNy=0.15] - convex hull of points for the Grandma shell
 import bpy,bmesh,json,sys
 a=sys.argv[sys.argv.index('--')+1:];src,dst=a[0],a[1];ME=float(a[2]) if len(a)>2 else 0.5;NY=float(a[3]) if len(a)>3 else 0.15
 P=json.load(open(src))['P'];bm=bmesh.new();vs=[bm.verts.new(p) for p in P]

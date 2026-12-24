@@ -1,5 +1,5 @@
 #!/bin/bash
-# czuwaj.sh - czeka na uruchomienie gry, wtedy robi zrzuty (zrzuty.ps1, tylko gdy gra na wierzchu) i wypisuje wazne wpisy logu
+# Waits for the game to start, takes screenshots while it is in the foreground and prints important log lines.
 T=/c/Users/Mario/Documents/Gorky17_mod/test_gry; G="/d/Steam/steamapps/common/Gorky 17"
 while true; do
   until tasklist 2>/dev/null | grep -qai gorky17; do sleep 2; done

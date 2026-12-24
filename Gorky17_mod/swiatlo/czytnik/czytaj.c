@@ -1,4 +1,3 @@
-// czytaj.exe [plik] - TYLKO ODCZYT pamieci dzialajacej gry (kamera, swiatla planszy). Nic nie zapisuje do gry.
 #include <windows.h>
 #include <tlhelp32.h>
 #include <stdio.h>

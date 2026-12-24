@@ -44,3 +44,6 @@ node_modules/
 # junction (skroty do folderow, zeby stare sciezki dzialaly)
 /tools
 /Gorky17_mod/modele
+
+# PDF i inne dokumenty
+/dokumenty/
