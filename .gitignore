@@ -1,8 +1,46 @@
-# Assety zrodlowe (modele GLB, obrazy, ikony): za duze na GitHub, zostaja tylko lokalnie
+# Wszystko lezy w tym folderze, ale na GitHub idzie tylko kod.
+# UWAGA: "git clean -x" skasowalby pominiete tu pliki (modele, tekstury, assety).
+
+# --- Notatki, Claude Code, assety zrodlowe ---
+*.md
+/.claude/
 /assets/
 
-# Notatki i dokumenty robocze
-*.md
+# --- Foldery robocze: domyslnie pomijamy wszystko, przepuszczamy tylko kod ---
+/Gorky17_mod/**
+/textures/**
+/models/**
+!/Gorky17_mod/**/
+!/textures/**/
+!/models/**/
+!/Gorky17_mod/**/*.c
+!/Gorky17_mod/**/*.h
+!/Gorky17_mod/**/*.def
+!/Gorky17_mod/**/*.hlsl
+!/Gorky17_mod/**/*.js
+!/Gorky17_mod/**/*.py
+!/Gorky17_mod/**/*.ps1
+!/Gorky17_mod/**/*.sh
+!/Gorky17_mod/**/*.bat
+!/Gorky17_mod/tools/package*.json
+!/textures/*.ps1
+!/models/**/*.js
+!/models/**/*.ps1
+!/models/**/*.sh
+!/models/**/*.py
+!/models/**/*.bat
 
-# Claude Code
-/.claude/
+# --- Kod, ktory mimo to zostaje lokalnie ---
+# bajty kodu skopiowane z gorky17.exe
+/Gorky17_mod/src/test_lit/
+# stare wersje
+_stary/
+# pobrane biblioteki
+node_modules/
+# gotowe paczki i pliki gry
+/Gorky17_mod/warianty/
+/Gorky17_mod/game/
+
+# junction (skroty do folderow, zeby stare sciezki dzialaly)
+/tools
+/Gorky17_mod/modele

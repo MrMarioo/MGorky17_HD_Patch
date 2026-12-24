@@ -1,0 +1,5 @@
+const {readChunks,parseObject}=require('../../tools/msh_smooth.js'),fs=require('fs');const c=readChunks(fs.readFileSync(process.argv[2]));const i=c.findIndex(x=>x.type===4);const o=parseObject(c[i].raw,c[i+1].raw,c[i+2].raw,c[i+3].raw);
+const key=v=>v.p.map(x=>x.toFixed(4)).join();const id=new Map(),m=o.verts.map(v=>{const k=key(v);if(!id.has(k))id.set(k,id.size);return id.get(k)});const P=[...Array(id.size).keys()];const f=x=>P[x]===x?x:(P[x]=f(P[x]));
+for(const t of o.faces){const a=f(m[t[0]]);for(const j of[1,2])P[f(m[t[j]])]=a;}const S=new Map();o.faces.forEach((t,fi)=>{const r=f(m[t[0]]);if(!S.has(r))S.set(r,[]);S.get(r).push(fi)});
+const out=[...S.values()].sort((a,b)=>b.length-a.length).map(fs_=>{const vs=new Set(fs_.flatMap(fi=>o.faces[fi]));const B={};let cx=[0,0,0];for(const vi of vs){const v=o.verts[vi];v.p.forEach((x,k)=>cx[k]+=x/vs.size);for(const[b,w]of v.w)B[b]=(B[b]||0)+w/100;}return{n:fs_.length,c:cx.map(x=>x.toFixed(1)).join(','),b:Object.entries(B).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([b,w])=>b+':'+Math.round(w)).join(' ')}});
+console.log('kawalkow',out.length);out.slice(0,25).forEach(x=>console.log(x.n,'|',x.c,'|',x.b));

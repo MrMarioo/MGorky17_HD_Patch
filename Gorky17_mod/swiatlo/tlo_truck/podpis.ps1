@@ -1,0 +1,3 @@
+Add-Type -AssemblyName System.Drawing
+$m=[Drawing.Image]::FromFile("$PSScriptRoot\trzy.png");$r=New-Object Drawing.Bitmap 2304,820;$g=[Drawing.Graphics]::FromImage($r);$g.Clear([Drawing.Color]::FromArgb(24,26,28));$g.TextRenderingHint='AntiAlias';$g.DrawImage($m,0,52,2304,768);$f=New-Object Drawing.Font 'Segoe UI Semibold',26,([Drawing.FontStyle]::Regular),([Drawing.GraphicsUnit]::Pixel);$i=0
+foreach($t in 'PRZED (z gry)','A: samo wyostrzenie','B: detale dorobione przez AI'){$g.DrawString($t,$f,[Drawing.Brushes]::White,(768*$i+12),8);$i++};$g.Dispose();$r.Save("$PSScriptRoot\truck_probka.png")

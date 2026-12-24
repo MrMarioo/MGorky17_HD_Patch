@@ -1,0 +1,13 @@
+const fs=require('fs'),p='../../tools/hound_reka.js';let s=fs.readFileSync(p,'utf8');const i=s.indexOf('const o=objs.reduce'),j=s.indexOf('const keep=[]');
+s=s.slice(0,i)+`const o=objs.reduce((a,b)=>a.verts.length>b.verts.length?a:b),V=o.verts;
+const sub=(a,b)=>a.map((x,k)=>x-b[k]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nor=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l);};
+// czyste ciecie plaszczyzna pod lokciem: y = Y0 + K*(z-Z0); tylko prawa reka
+const Y0=+(process.env.Y0||2.5),K=+(process.env.K||.5),Z0=.95,S=p=>p[1]-Y0-K*(p[2]-Z0),arm=v=>v.p[0]<-3&&v.w.reduce((m,y)=>y[1]>m[1]?y:m)[0]>=14&&v.w.reduce((m,y)=>y[1]>m[1]?y:m)[0]<=17;
+{const mid=new Map(),nf=[];const M=(a,b)=>{const ka=key(V[a]),kb=key(V[b]);if(ka>kb)[a,b]=[b,a];const e=a+','+b;if(!mid.has(e)){const A=V[a],B=V[b],t=S(A.p)/(S(A.p)-S(B.p)),m=new Map();A.w.forEach(([q,x])=>m.set(q,(m.get(q)||0)+x*(1-t)));B.w.forEach(([q,x])=>m.set(q,(m.get(q)||0)+x*t));let w=[...m].sort((x,y)=>y[1]-x[1]).slice(0,4);const s=w.reduce((z,x)=>z+x[1],0);w=w.map(([q,x])=>[q,x*100/s]);mid.set(e,V.length);V.push({...A,p:A.p.map((x,k)=>x+(B.p[k]-x)*t),uv:A.uv.map((x,k)=>x+(B.uv[k]-x)*t),w});}return mid.get(e);};
+for(const f of o.faces){const d=f.map(a=>S(V[a].p));if(!f.every(a=>arm(V[a]))||f.some(a=>V[a].p[2]<.6)||d.every(x=>x>=0)||d.every(x=>x<0)){nf.push(f);continue;}for(let k=0;k<3;k++){const a=f[k],b=f[(k+1)%3],c=f[(k+2)%3];if((d[k]>=0)!==(d[(k+1)%3]>=0)&&(d[k]>=0)!==(d[(k+2)%3]>=0)){const x=M(a,b),y=M(a,c);nf.push([a,x,y],[x,b,c],[x,c,y]);break;}}}o.faces=nf;}
+const id=new Map(),P=[],w=V.map(v=>{const k=key(v);if(!id.has(k)){id.set(k,P.length);P.push(v.p);}return id.get(k);});
+let vol=0;o.faces.forEach(f=>{const p=f.map(a=>P[w[a]]);vol+=dot(p[0],cr(p[1],p[2]));});const sg=Math.sign(vol);
+const L=new Int8Array(o.faces.length),em=new Map(),cen=o.faces.map(f=>[0,1,2].map(k=>f.reduce((s,a)=>s+V[a].p[k],0)/3));o.faces.forEach((f,i)=>{for(let k=0;k<3;k++){const a=w[f[k]],b=w[f[(k+1)%3]],e=a<b?a+','+b:b+','+a;(em.get(e)||em.set(e,[]).get(e)).push(i);}});
+{const st=[];o.faces.forEach((f,i)=>{if(f.every(a=>arm(V[a]))&&cen[i][1]<1&&cen[i][2]>.4){L[i]=1;st.push(i);}});while(st.length){const i=st.pop(),f=o.faces[i];for(let k=0;k<3;k++){const a=w[f[k]],b=w[f[(k+1)%3]];for(const j of em.get(a<b?a+','+b:b+','+a))if(!L[j]&&S(cen[j])<0){L[j]=1;st.push(j);}}}console.log('usuwane tr.',L.reduce((a,b)=>a+b,0),'min z',Math.min(...cen.filter((c,i)=>L[i]).map(c=>c[2])).toFixed(2));}
+`+s.slice(j);
+s=s.replace('nn=nor(nn).map(x=>x*sg)','nn=nor(nn).map(x=>x*sg);if(nn[1]>0)nn=nn.map(x=>-x)');fs.writeFileSync(p,s);

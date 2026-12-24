@@ -1,0 +1,2 @@
+Add-Type -AssemblyName System.Drawing
+$m=[Drawing.Image]::FromFile("$PSScriptRoot\rc28_4k.jpg");"$($m.Width)x$($m.Height)";$r=New-Object Drawing.Bitmap 2048,2048,([Drawing.Imaging.PixelFormat]::Format24bppRgb);$g=[Drawing.Graphics]::FromImage($r);$g.InterpolationMode='HighQualityBicubic';$g.PixelOffsetMode='HighQuality';$g.DrawImage($m,0,0,2048,2048);$g.Dispose();$r.Save("$PSScriptRoot\rc28_tex.png")

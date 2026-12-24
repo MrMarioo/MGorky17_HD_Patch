@@ -1,0 +1,2 @@
+Add-Type -AssemblyName System.Drawing
+Get-ChildItem glb\*.jpg | % { $m=[Drawing.Image]::FromFile($_.FullName); $b=New-Object Drawing.Bitmap 2048,2048,([Drawing.Imaging.PixelFormat]::Format24bppRgb); $g=[Drawing.Graphics]::FromImage($b); $g.InterpolationMode='HighQualityBicubic'; $g.PixelOffsetMode='HighQuality'; $a=New-Object Drawing.Imaging.ImageAttributes; $a.SetWrapMode('TileFlipXY'); $g.DrawImage($m,(New-Object Drawing.Rectangle 0,0,2048,2048),0,0,$m.Width,$m.Height,'Pixel',$a); $b.Save(($_.FullName -replace 'jpg$','png')); $g.Dispose();$b.Dispose();$m.Dispose() }

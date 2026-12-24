@@ -1,0 +1,2 @@
+Add-Type -AssemblyName System.Drawing
+$m=[Drawing.Image]::FromFile((Resolve-Path $args[0]).Path);$r=New-Object Drawing.Bitmap 1200,900;$g=[Drawing.Graphics]::FromImage($r);$g.InterpolationMode='HighQualityBicubic';$g.DrawImage($m,(New-Object Drawing.Rectangle 0,0,1200,900),(New-Object Drawing.Rectangle ([int]$args[2]),([int]$args[3]),([int]$args[4]),([int]$args[5])),[Drawing.GraphicsUnit]::Pixel);$r.Save("$PSScriptRoot\$($args[1])")

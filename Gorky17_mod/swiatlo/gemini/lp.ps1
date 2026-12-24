@@ -1,0 +1,2 @@
+Add-Type -A System.Drawing; $d='C:\Users\Mario\Documents\Gorky17_mod\swiatlo\gemini'; $r=New-Object Drawing.Bitmap 1400,1050; $g=[Drawing.Graphics]::FromImage($r); $i=0
+foreach($f in 'hd_2880.png','hd_lata.png'){ $m=[Drawing.Image]::FromFile("$d\$f"); $g.DrawImage($m,(New-Object Drawing.Rectangle ($i*700),0,700,1050),(New-Object Drawing.Rectangle 1740,60,900,1080),[Drawing.GraphicsUnit]::Pixel); $m.Dispose(); $i++ }; $g.Dispose(); $r.Save("$d\lata_podglad.png")

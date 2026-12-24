@@ -1,0 +1,5 @@
+Add-Type -AssemblyName System.Drawing
+$px=[Drawing.GraphicsUnit]::Pixel;$f=New-Object Drawing.Font 'Segoe UI Semibold',34,([Drawing.FontStyle]::Regular),$px;$b=New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(80,85,90));$z=New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(165,85,0));$p=New-Object Drawing.Pen ([Drawing.Color]::FromArgb(120,125,130)),4
+$m=[Drawing.Image]::FromFile("$PSScriptRoot\bron\plansza.png");$r=New-Object Drawing.Bitmap 3840,2160;$g=[Drawing.Graphics]::FromImage($r);$g.TextRenderingHint='AntiAlias';$g.DrawImage($m,0,0,3840,2160)
+for($i=0;$i -lt 4;$i++){$g.DrawString('BEFORE',$f,$b,20,(540*$i+6));$g.DrawString('AFTER',$f,$z,20,(540*$i+274));if($i){$g.DrawLine($p,0,(540*$i),3840,(540*$i))}}
+$g.Dispose();$jpg=[Drawing.Imaging.ImageCodecInfo]::GetImageEncoders()|?{$_.MimeType -eq 'image/jpeg'};$ep=New-Object Drawing.Imaging.EncoderParameters 1;$ep.Param[0]=New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality),([long]94);$r.Save("$PSScriptRoot\gotowe_pozy\weapons_before_after.jpg",$jpg,$ep)

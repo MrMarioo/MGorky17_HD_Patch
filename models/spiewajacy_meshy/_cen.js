@@ -1,0 +1,5 @@
+const {readChunks,parseObject}=require('../../tools/msh_smooth.js'),fs=require('fs');
+for(const f of ['../orig/madsingingmutant.msh',process.argv[2]||'_b_cap.msh']){const c=readChunks(fs.readFileSync(f)),S={};let best=null;c.forEach((x,i)=>{if(x.type!==4)return;const o=parseObject(x.raw,c[i+1].raw,c[i+2].raw,c[i+3].raw);if(!best||o.verts.length>best.verts.length)best=o;});
+const mid=(a,b)=>{let s=[0,0,0],n=0;for(const v of best.verts){const g=k=>(v.w.find(e=>e[0]===k)||[0,0])[1]/v.w.reduce((t,e)=>t+e[1],0),w=Math.min(g(a),g(b));if(w>.15){n+=w;v.p.forEach((x,k)=>s[k]+=x*w);}}return n?s.map(x=>+(x/n).toFixed(2)).join(' '):'-';};
+console.log(f);for(const [a,b] of [[8,9],[9,10],[10,11],[11,12],[0,1],[1,2],[22,23],[23,24],[16,17],[17,18],[18,19],[19,20],[20,21]])console.log(' ',a,b,mid(a,b));
+for(const b of [12,2,24,21]){const q=best.verts.filter(v=>(v.w.find(e=>e[0]===b)||[0,0])[1]>80).map(v=>v.p);console.log('  srodek',b,q.length?[0,1,2].map(k=>(q.reduce((s,p)=>s+p[k],0)/q.length).toFixed(2)).join(' '):'-');}}

@@ -1,0 +1,4 @@
+const fs=require('fs'),{readChunks,parseObject}=require('../../tools/msh_smooth.js');
+const N='riffle pumpaction uzi pistolet rewolwer dartgun flaregun rl flamethrower napalmlou liquid laser alienblaster shocker axe bagnet bejsbol crowbar hammer'.split(' ');
+for(const n of N){const c=readChunks(fs.readFileSync(`../orig_all/${n}.msh`));const ty=c.map(x=>x.type+':'+x.raw.length).join(' ');const i=c.findIndex(x=>x.type===4);let s='';try{const o=parseObject(c[i].raw,c[i+1].raw,c[i+2].raw,c[i+3].raw);const lo=[0,1,2].map(k=>Math.min(...o.verts.map(v=>v.p[k])).toFixed(1)),hi=[0,1,2].map(k=>Math.max(...o.verts.map(v=>v.p[k])).toFixed(1));s=`x ${lo[0]}..${hi[0]} y ${lo[1]}..${hi[1]} z ${lo[2]}..${hi[2]} wagi ${JSON.stringify(o.verts[0].w)}`;}catch(e){s=e.message;}
+const t=c.filter(x=>x.type===9||x.type===3).map(x=>x.raw.toString('latin1',8).replace(/[^\x20-\x7e]/g,'')).join('|');console.log(n,'|',ty,'|',s,'|',t);}
