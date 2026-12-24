@@ -1,0 +1,8 @@
+# Assety zrodlowe (modele GLB, obrazy, ikony): za duze na GitHub, zostaja tylko lokalnie
+/assets/
+
+# Notatki i dokumenty robocze
+*.md
+
+# Claude Code
+/.claude/
