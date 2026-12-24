@@ -13,9 +13,12 @@
 typedef struct { float m0[4], m1[4], m2[4], i0[4], i1[4], i2[4], prm[4]; int scr[4], dim[4]; float Lp[RT_MAXL][4], Lc[RT_MAXL][4], Ld[RT_MAXL][4], Lx[RT_MAXL][4], Cs[16][4], Lk[RT_MAXL][4]; int Pq[4]; float Oz[4]; } RtCB;
 typedef struct { float p[3], c[3], m, r, s, d[3], c0, c1, g, cien; } RtLight;
 static DWORD rt_K[640*480], rt_G[640*480]; static WORD rt_O[640*480];
+#ifndef RT_PROBE
+#define RT_PROBE(x) (x)
+#endif
 static struct { int on, w, h, nl, csx, csy, nc; float* dep; float C[16][4]; float M[9], T[3], S, za, zb, gz, ot, kd; int orto; float oz[2], mz[2], cienbl; RtLight L[RT_MAXL];
     ID3D11Device* dev; ID3D11DeviceContext* ctx; ID3D11ComputeShader *cs, *cs2, *cs3; ID3D11Buffer *ba, *bb, *st; ID3D11UnorderedAccessView *uba, *ubb, *ust; int pre; ID3D11Buffer* cb;
-    ID3D11Texture2D *bg, *out, *stage; ID3D11ShaderResourceView *sbg, *sdep, *sgn; ID3D11UnorderedAccessView* uout; unsigned frame;
+    ID3D11Texture2D *bg, *out, *stage; ID3D11ShaderResourceView *sout; int gpu, gen; D3D_FEATURE_LEVEL fl; ID3D11ShaderResourceView *sbg, *sdep, *sgn; ID3D11UnorderedAccessView* uout; unsigned frame;
     float* mv; DWORD* mi; int nv, ni, mesh; ID3D11Buffer *vb, *ib, *fcb; ID3D11VertexShader* vs; ID3D11PixelShader* ps; ID3D11InputLayout* il;
     ID3D11Texture2D *smt, *smd; ID3D11RenderTargetView* rtv[RT_MAXL*6]; ID3D11DepthStencilView* dsv[RT_MAXL*6]; ID3D11ShaderResourceView* ssm; ID3D11RasterizerState* rs; } rt;
 #define RT_MV 600000
@@ -46,11 +49,13 @@ static float rt_model(int l, const float* s) {
     float M = 0.57f * L->m * (1 - q) * (1 - q) / (1 + q / (0.33f * 0.33f)) * k; if (M < 0.004f) return 0;
     float v = rt_vis(l, s); if (L->cien > 0) v = 1 - (1 - v) * L->cien; float g = 1 - q; if (g < .05f) g = .05f;
     float w = .95f * (1 - rt_exp(-M)) / ((L->m > 8 ? 1.f : L->m / 8.f) * .9f * g); return (w < 1 ? w : 1) * v; }
-static void rt_mesh_add(const BYTE* v, int stride, DWORD n, const WORD* ix, DWORD ni, int sx, int sy) {
+// k, ox, oy: screen position -> position on the level background, x * k + ox
+static void rt_mesh_add_z(const BYTE* v, int stride, DWORD n, const WORD* ix, DWORD ni, float k, float ox, float oy) {
     if (!rt.mesh || rt.nv + (int)n > RT_MV || rt.ni + (int)ni > RT_MI) return; int b = rt.nv;
-    for (DWORD i = 0; i < n; i++) { const float* p = (const float*)(v + i * stride); float* o = rt.mv + (rt.nv + i) * 4; o[0] = p[0] + sx; o[1] = p[1] + sy; o[2] = rt.orto ? rt.mz[0] * p[2] + rt.mz[1] : p[2]; o[3] = 0; }
+    for (DWORD i = 0; i < n; i++) { const float* p = (const float*)(v + i * stride); float* o = rt.mv + (rt.nv + i) * 4; o[0] = p[0] * k + ox; o[1] = p[1] * k + oy; o[2] = rt.orto ? rt.mz[0] * p[2] + rt.mz[1] : p[2]; o[3] = 0; }
     for (DWORD i = 0; i < ni; i++) rt.mi[rt.ni + i] = b + ix[i]; rt.nv += n; rt.ni += ni; rt_czesc(b, n, rt.ni - ni, ni);
 }
+static void rt_mesh_add(const BYTE* v, int stride, DWORD n, const WORD* ix, DWORD ni, int sx, int sy) { rt_mesh_add_z(v, stride, n, ix, ni, 1, (float)sx, (float)sy); }
 static float rt_flP[3], rt_flK, rt_flM, rt_flR;
 static float RT_FLC[3];
 #define RT_OG 3
@@ -78,14 +83,15 @@ static void rt_mesh_init(void) {
     if (FAILED(ID3D11Device_CreateShaderResourceView(rt.dev, (ID3D11Resource*)rt.smt, NULL, &rt.ssm))) return;
     rt.mesh = 1; rt_log("SWIATLO: cienie postaci z trojkatow: mapy %d x %dx%d", ns, RT_SM, RT_SM);
 }
-static void rt_mesh_shadows(void) {
+// Returns 0 when the character shadows of this frame are incomplete.
+static int rt_mesh_shadows(void) {
     static const float FF[6][3] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}}, FR[6][3] = {{0,1,0},{0,-1,0},{-1,0,0},{1,0,0},{1,0,0},{-1,0,0}}, FU[6][3] = {{0,0,1},{0,0,1},{0,0,1},{0,0,1},{0,1,0},{0,1,0}};
     D3D11_MAPPED_SUBRESOURCE m; ID3D11DeviceContext* x = rt.ctx; float zero[4] = {0, 0, 0, 0};
     int nlm = rt.nl + rt_ndyn();
     for (int s = 0; s < nlm * 6; s++) ID3D11DeviceContext_ClearRenderTargetView(x, rt.rtv[s], zero);
-    if (!rt.ni) return;
-    if (FAILED(ID3D11DeviceContext_Map(x, (ID3D11Resource*)rt.vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return; memcpy(m.pData, rt.mv, rt.nv * 16); ID3D11DeviceContext_Unmap(x, (ID3D11Resource*)rt.vb, 0);
-    if (FAILED(ID3D11DeviceContext_Map(x, (ID3D11Resource*)rt.ib, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return; memcpy(m.pData, rt.mi, rt.ni * 4); ID3D11DeviceContext_Unmap(x, (ID3D11Resource*)rt.ib, 0);
+    if (!rt.ni) return 1;
+    if (FAILED(ID3D11DeviceContext_Map(x, (ID3D11Resource*)rt.vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return 0; memcpy(m.pData, rt.mv, rt.nv * 16); ID3D11DeviceContext_Unmap(x, (ID3D11Resource*)rt.vb, 0);
+    if (FAILED(ID3D11DeviceContext_Map(x, (ID3D11Resource*)rt.ib, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return 0; memcpy(m.pData, rt.mi, rt.ni * 4); ID3D11DeviceContext_Unmap(x, (ID3D11Resource*)rt.ib, 0);
     UINT st = 16, of = 0; ID3D11DeviceContext_IASetVertexBuffers(x, 0, 1, &rt.vb, &st, &of); ID3D11DeviceContext_IASetIndexBuffer(x, rt.ib, DXGI_FORMAT_R32_UINT, 0);
     ID3D11DeviceContext_IASetInputLayout(x, rt.il); ID3D11DeviceContext_IASetPrimitiveTopology(x, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ID3D11DeviceContext_VSSetShader(x, rt.vs, NULL, 0); ID3D11DeviceContext_PSSetShader(x, rt.ps, NULL, 0); ID3D11DeviceContext_RSSetState(x, rt.rs);
@@ -98,11 +104,11 @@ static void rt_mesh_shadows(void) {
             if (b < 0) b = -b; if (w < 0) w = -w; float q = 1.41422f * R; if (a < -R || b - a > q || w - a > q || d[0]*d[0] + d[1]*d[1] + d[2]*d[2] > (lr + R) * (lr + R)) continue;
             if (nd && od[nd-1] + il[nd-1] == rt_cz[k].i0) il[nd-1] += rt_cz[k].ni; else { od[nd] = rt_cz[k].i0; il[nd++] = rt_cz[k].ni; } }
         rt_drw += rt.ni / 3; if (!nd && kryte >= rt.ni) continue;
-        if (FAILED(ID3D11DeviceContext_Map(x, (ID3D11Resource*)rt.fcb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return; float* c = (float*)m.pData; memset(c, 0, 64);
+        if (FAILED(ID3D11DeviceContext_Map(x, (ID3D11Resource*)rt.fcb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return 0; float* c = (float*)m.pData; memset(c, 0, 64);
         memcpy(c, lp, 12); memcpy(c + 4, FR[f], 12); memcpy(c + 8, FU[f], 12); memcpy(c + 12, FF[f], 12); ID3D11DeviceContext_Unmap(x, (ID3D11Resource*)rt.fcb, 0);
         ID3D11DeviceContext_ClearDepthStencilView(x, rt.dsv[s], D3D11_CLEAR_DEPTH, 1, 0); ID3D11DeviceContext_OMSetRenderTargets(x, 1, &rt.rtv[s], rt.dsv[s]);
         for (int k = 0; k < nd; k++) { ID3D11DeviceContext_DrawIndexed(x, il[k], od[k], 0); rt_dr += il[k] / 3; } if (kryte < rt.ni) { ID3D11DeviceContext_DrawIndexed(x, rt.ni - kryte, kryte, 0); rt_dr += (rt.ni - kryte) / 3; } }
-    ID3D11RenderTargetView* nul = NULL; ID3D11DeviceContext_OMSetRenderTargets(x, 1, &nul, NULL);
+    ID3D11RenderTargetView* nul = NULL; ID3D11DeviceContext_OMSetRenderTargets(x, 1, &nul, NULL); return 1;
 }
 static void rt_log(const char* f, ...);
 static void rt_fail(const char* why, HRESULT hr) { rt.on = 0; rt_log("SWIATLO: WYLACZONE - %s (0x%08lX)", why, hr); }
@@ -131,8 +137,15 @@ static ID3D11ShaderResourceView* rt_tex(DXGI_FORMAT fm, int w, int h, const void
     if (keep) *keep = t; else ID3D11Texture2D_Release(t); return v;
 }
 #define RT_REL(T, x) if (x) { T##_Release(x); x = NULL; }
+#ifdef GDEV_H
+static void gd_free(void);
+#endif
 static void rt_free(void) {
-    if (rt.ctx) { ID3D11DeviceContext_ClearState(rt.ctx); ID3D11DeviceContext_Flush(rt.ctx); }
+#ifdef GDEV_H
+    gd_free();
+#endif
+    RT_REL(ID3D11ShaderResourceView, rt.sout);
+    if (rt.ctx && !rt.gpu) { ID3D11DeviceContext_ClearState(rt.ctx); ID3D11DeviceContext_Flush(rt.ctx); }
     for (int s = 0; s < RT_MAXL * 6; s++) { RT_REL(ID3D11RenderTargetView, rt.rtv[s]); RT_REL(ID3D11DepthStencilView, rt.dsv[s]); }
     RT_REL(ID3D11ShaderResourceView, rt.ssm); RT_REL(ID3D11Texture2D, rt.smt); RT_REL(ID3D11Texture2D, rt.smd); RT_REL(ID3D11RasterizerState, rt.rs);
     RT_REL(ID3D11InputLayout, rt.il); RT_REL(ID3D11VertexShader, rt.vs); RT_REL(ID3D11PixelShader, rt.ps); RT_REL(ID3D11Buffer, rt.vb); RT_REL(ID3D11Buffer, rt.ib); RT_REL(ID3D11Buffer, rt.fcb);
@@ -142,6 +155,23 @@ static void rt_free(void) {
     RT_REL(ID3D11Buffer, rt.cb); RT_REL(ID3D11ComputeShader, rt.cs); RT_REL(ID3D11ComputeShader, rt.cs2); RT_REL(ID3D11DeviceContext, rt.ctx); RT_REL(ID3D11Device, rt.dev);
     free(rt.dep); free(rt.mv); free(rt.mi); memset(&rt, 0, sizeof rt);
 }
+static int rt_device(void) {
+    HRESULT hr; D3D_FEATURE_LEVEL fl = D3D_FEATURE_LEVEL_11_0;
+#ifdef GDEV_H
+    if ((rt.dev = gd_pick()) != NULL) { ID3D11Device_AddRef(rt.dev); ID3D11Device_GetImmediateContext(rt.dev, &rt.ctx); rt.gpu = 1; rt.gen = gd.gen; rt.fl = ID3D11Device_GetFeatureLevel(rt.dev); rt_log("SWIATLO: urzadzenie dgVoodoo, obraz nie wraca do CPU"); return 1; }
+#endif
+    rt_log("SWIATLO: wlasne urzadzenie, stara droga z odczytem obrazu");
+    IDXGIAdapter1* ad = NULL; { IDXGIFactory1* fa = NULL; if (SUCCEEDED(CreateDXGIFactory1(&IID_IDXGIFactory1, (void**)&fa))) { SIZE_T best = 0; IDXGIAdapter1* a; const char* ek = getenv("RT_KARTA"); int want = ek ? atoi(ek) : -1;
+        for (UINT i = 0; IDXGIFactory1_EnumAdapters1(fa, i, &a) != DXGI_ERROR_NOT_FOUND; i++) { DXGI_ADAPTER_DESC1 d; IDXGIAdapter1_GetDesc1(a, &d); char nm[128]; WideCharToMultiByte(CP_ACP, 0, d.Description, -1, nm, 128, NULL, NULL);
+            rt_log("SWIATLO: karta %u: %s, pamiec %u MB%s", i, nm, (unsigned)(d.DedicatedVideoMemory >> 20), (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ? " (programowa)" : "");
+            int take = want >= 0 ? (int)i == want : (!(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) && d.DedicatedVideoMemory > best);
+            if (take) { if (ad) IDXGIAdapter1_Release(ad); ad = a; best = d.DedicatedVideoMemory; } else IDXGIAdapter1_Release(a); }
+        IDXGIFactory1_Release(fa); } }
+    hr = D3D11CreateDevice((IDXGIAdapter*)ad, ad ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, NULL, 0, &fl, 1, D3D11_SDK_VERSION, &rt.dev, &rt.fl, &rt.ctx);
+    if (ad) { DXGI_ADAPTER_DESC1 d; IDXGIAdapter1_GetDesc1(ad, &d); char nm[128]; WideCharToMultiByte(CP_ACP, 0, d.Description, -1, nm, 128, NULL, NULL); rt_log("SWIATLO: liczy karta %s", nm); IDXGIAdapter1_Release(ad); }
+    if (FAILED(hr)) { rt_fail("D3D11CreateDevice", hr); return 0; }
+    return 1;
+}
 static int rt_init(const char* file) {
     FILE* f = fopen(file, "rb"); if (!f) { rt_log("SWIATLO: brak pliku %s", file); return 0; }
     char mg[4]; unsigned ver, w, h; rt.gz = -152; rt.ot = 1; rt.kd = 1; rt.orto = 0; rt.oz[0] = -1; rt.oz[1] = 0; rt.cienbl = 0; float hd[15]; int cs[2];
@@ -150,16 +180,7 @@ static int rt_init(const char* file) {
     int ok = dep && gn && fread(dep,4,w*h,f)==w*h && fread(gn,1,w*h,f)==w*h && fread(&nl,4,1,f)==1 && nl<=RT_MAXL && fread(rt.L,sizeof(RtLight),nl,f)==nl; fclose(f);
     if (!ok) { free(dep); free(gn); rt_log("SWIATLO: uciety plik %s", file); return 0; }
     rt.w=w; rt.h=h; rt.nl=nl; memcpy(rt.M,hd,36); memcpy(rt.T,hd+9,12); rt.S=hd[12]; rt.za=hd[13]; rt.zb=hd[14]; rt.csx=cs[0]; rt.csy=cs[1];
-    HRESULT hr; D3D_FEATURE_LEVEL fl = D3D_FEATURE_LEVEL_11_0, got;
-    IDXGIAdapter1* ad = NULL; { IDXGIFactory1* fa = NULL; if (SUCCEEDED(CreateDXGIFactory1(&IID_IDXGIFactory1, (void**)&fa))) { SIZE_T best = 0; IDXGIAdapter1* a; const char* ek = getenv("RT_KARTA"); int want = ek ? atoi(ek) : -1;
-        for (UINT i = 0; IDXGIFactory1_EnumAdapters1(fa, i, &a) != DXGI_ERROR_NOT_FOUND; i++) { DXGI_ADAPTER_DESC1 d; IDXGIAdapter1_GetDesc1(a, &d); char nm[128]; WideCharToMultiByte(CP_ACP, 0, d.Description, -1, nm, 128, NULL, NULL);
-            rt_log("SWIATLO: karta %u: %s, pamiec %u MB%s", i, nm, (unsigned)(d.DedicatedVideoMemory >> 20), (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ? " (programowa)" : "");
-            int take = want >= 0 ? (int)i == want : (!(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) && d.DedicatedVideoMemory > best);
-            if (take) { if (ad) IDXGIAdapter1_Release(ad); ad = a; best = d.DedicatedVideoMemory; } else IDXGIAdapter1_Release(a); }
-        IDXGIFactory1_Release(fa); } }
-    hr = D3D11CreateDevice((IDXGIAdapter*)ad, ad ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, NULL, 0, &fl, 1, D3D11_SDK_VERSION, &rt.dev, &got, &rt.ctx);
-    if (ad) { DXGI_ADAPTER_DESC1 d; IDXGIAdapter1_GetDesc1(ad, &d); char nm[128]; WideCharToMultiByte(CP_ACP, 0, d.Description, -1, nm, 128, NULL, NULL); rt_log("SWIATLO: liczy karta %s", nm); IDXGIAdapter1_Release(ad); }
-    if (FAILED(hr)) { free(dep); free(gn); rt_fail("D3D11CreateDevice", hr); return 0; }
+    HRESULT hr; if (!rt_device()) { free(dep); free(gn); return 0; }
     rt.on = 1;
     if (FAILED(hr = ID3D11Device_CreateComputeShader(rt.dev, g_rt_cs, sizeof g_rt_cs, NULL, &rt.cs))) rt_fail("shader", hr);
     D3D11_BUFFER_DESC bd = {0}; bd.ByteWidth = (sizeof(RtCB)+15)&~15; bd.Usage = D3D11_USAGE_DEFAULT; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
@@ -168,11 +189,12 @@ static int rt_init(const char* file) {
     if (rt.on) rt.sgn = rt_tex(DXGI_FORMAT_R8_UNORM, w, h, gn, w, NULL);
     rt.dep = dep; free(gn);
     if (rt.on) rt.sbg = rt_tex(DXGI_FORMAT_R16_UINT, 640, 480, NULL, 0, &rt.bg);
-    if (rt.on) { D3D11_TEXTURE2D_DESC d = {0}; d.Width = 640; d.Height = 480; d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R32G32B32A32_UINT; d.SampleDesc.Count = 1; d.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+    if (rt.on) { D3D11_TEXTURE2D_DESC d = {0}; d.Width = 640; d.Height = 480; d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R32G32B32A32_UINT; d.SampleDesc.Count = 1; d.BindFlags = D3D11_BIND_UNORDERED_ACCESS | (rt.gpu ? D3D11_BIND_SHADER_RESOURCE : 0);
         if (FAILED(hr = ID3D11Device_CreateTexture2D(rt.dev, &d, NULL, &rt.out))) rt_fail("wyjscie", hr);
         else if (FAILED(hr = ID3D11Device_CreateUnorderedAccessView(rt.dev, (ID3D11Resource*)rt.out, NULL, &rt.uout))) rt_fail("widok wyjscia", hr);
+        else if (rt.gpu && FAILED(hr = ID3D11Device_CreateShaderResourceView(rt.dev, (ID3D11Resource*)rt.out, NULL, &rt.sout))) rt_fail("widok odczytu", hr);
         d.BindFlags = 0; d.Usage = D3D11_USAGE_STAGING; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        if (rt.on && FAILED(hr = ID3D11Device_CreateTexture2D(rt.dev, &d, NULL, &rt.stage))) rt_fail("odczyt", hr); }
+        if (rt.on && !rt.gpu && FAILED(hr = ID3D11Device_CreateTexture2D(rt.dev, &d, NULL, &rt.stage))) rt_fail("odczyt", hr); }
     if (rt.on) { D3D11_BUFFER_DESC b = {0}; b.ByteWidth = 640*480*16; b.Usage = D3D11_USAGE_DEFAULT; b.BindFlags = D3D11_BIND_UNORDERED_ACCESS; b.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED; b.StructureByteStride = 16;
         D3D11_UNORDERED_ACCESS_VIEW_DESC u = {0}; u.Format = DXGI_FORMAT_UNKNOWN; u.ViewDimension = D3D11_UAV_DIMENSION_BUFFER; u.Buffer.NumElements = 640*480;
         if (FAILED(hr = ID3D11Device_CreateComputeShader(rt.dev, g_rt_cs2, sizeof g_rt_cs2, NULL, &rt.cs2))) rt_fail("shader 2", hr);
@@ -183,11 +205,13 @@ static int rt_init(const char* file) {
         D3D11_UNORDERED_ACCESS_VIEW_DESC u = {0}; u.Format = DXGI_FORMAT_UNKNOWN; u.ViewDimension = D3D11_UAV_DIMENSION_BUFFER; u.Buffer.NumElements = w * h * (nl + 4);
         if (FAILED(hr = ID3D11Device_CreateComputeShader(rt.dev, g_rt_cs3, sizeof g_rt_cs3, NULL, &rt.cs3)) || FAILED(hr = ID3D11Device_CreateBuffer(rt.dev, &b, NULL, &rt.st)) || FAILED(hr = ID3D11Device_CreateUnorderedAccessView(rt.dev, (ID3D11Resource*)rt.st, &u, &rt.ust))) { rt_log("SWIATLO: bez pamieci stalych czesci (0x%08lX), liczone co klatke", hr); RT_REL(ID3D11UnorderedAccessView, rt.ust); RT_REL(ID3D11Buffer, rt.st); } }
     if (rt.on) rt_mesh_init();
-    if (rt.on) rt_log("SWIATLO: wczytane %s, %ux%u, swiatel %u, poziom D3D %x", file, w, h, nl, got);
+    if (rt.on) rt_log("SWIATLO: wczytane %s, %ux%u, swiatel %u, poziom D3D %x", file, w, h, nl, rt.fl);
     return rt.on;
 }
-static void rt_frame(WORD* buf, int pitch, int sx, int sy) {
-    if (!rt.on) return; HRESULT hr; RtCB c; memset(&c, 0, sizeof c); float I[9]; rt_inv(rt.M, I);
+// Set for a frame in which the character renderer has its own shadow maps ready: binds them for rt_csc, the light shader that reads them.
+static void (*rt_cien)(ID3D11DeviceContext*); static ID3D11ComputeShader* rt_csc;
+static int rt_light(const WORD* buf, int pitch, int sx, int sy) {
+    RtCB c; memset(&c, 0, sizeof c); float I[9]; rt_inv(rt.M, I);
     for (int k = 0; k < 3; k++) { c.m0[k]=rt.M[k]; c.m1[k]=rt.M[3+k]; c.m2[k]=rt.M[6+k]; c.i0[k]=I[k]; c.i1[k]=I[3+k]; c.i2[k]=I[6+k]; }
     c.m0[3]=rt.T[0]; c.m1[3]=rt.T[1]; c.m2[3]=rt.T[2]; c.prm[0]=rt.S; c.prm[1]=rt.za; c.prm[2]=rt.zb; c.prm[3]=(float)(rt.frame++ % 64);
     c.scr[0]=sx; c.scr[1]=sy; c.scr[2]=rt.csx; c.scr[3]=rt.csy; c.dim[0]=rt.w; c.dim[1]=rt.h; c.dim[2]=rt.nl + rt_ndyn(); c.dim[3]=!rt_zok() ? 0 : rt.mesh ? -1 - rt.nc : rt.nc; memcpy(c.Cs, rt.C, sizeof c.Cs);
@@ -206,16 +230,20 @@ static void rt_frame(WORD* buf, int pitch, int sx, int sy) {
     c.Pq[0] = -1; c.Pq[1] = rt.pre ? 1 : 0;
     ID3D11DeviceContext_UpdateSubresource(rt.ctx, (ID3D11Resource*)rt.cb, 0, NULL, &c, 0, 0);
     ID3D11DeviceContext_UpdateSubresource(rt.ctx, (ID3D11Resource*)rt.bg, 0, NULL, buf, pitch, 0);
-    if (rt.mesh) rt_mesh_shadows();
-    ID3D11DeviceContext_CSSetShader(rt.ctx, rt.cs, NULL, 0); ID3D11DeviceContext_CSSetConstantBuffers(rt.ctx, 0, 1, &rt.cb);
-    ID3D11ShaderResourceView* sv[4] = {rt.sbg, rt.sdep, rt.sgn, rt.ssm}; ID3D11DeviceContext_CSSetShaderResources(rt.ctx, 0, 4, sv);
+    int cale = !rt.mesh || rt_cien || RT_PROBE(rt_mesh_shadows());
+    ID3D11DeviceContext_CSSetShader(rt.ctx, rt_cien ? rt_csc : rt.cs, NULL, 0); ID3D11DeviceContext_CSSetConstantBuffers(rt.ctx, 0, 1, &rt.cb);
+    ID3D11ShaderResourceView* sv[4] = {rt.sbg, rt.sdep, rt.sgn, rt.ssm}; ID3D11DeviceContext_CSSetShaderResources(rt.ctx, 0, 4, sv); if (rt_cien) rt_cien(rt.ctx);
     ID3D11UnorderedAccessView* uv[4] = {rt.uout, rt.uba, rt.ubb, rt.ust}; ID3D11DeviceContext_CSSetUnorderedAccessViews(rt.ctx, 0, 4, uv, NULL);
     ID3D11DeviceContext_Dispatch(rt.ctx, 80, 60, 1);
     ID3D11DeviceContext_CSSetShader(rt.ctx, rt.cs2, NULL, 0); ID3D11DeviceContext_Dispatch(rt.ctx, 80, 60, 1);
+    if (rt_cien) { ID3D11ShaderResourceView* z[3] = {0}; ID3D11SamplerState* q = NULL; ID3D11DeviceContext_CSSetShaderResources(rt.ctx, 3, 3, z); ID3D11DeviceContext_CSSetSamplers(rt.ctx, 0, 1, &q); }
+    rt.nv = rt.ni = rt_ncz = 0; return cale;
+}
+static void rt_frame(WORD* buf, int pitch, int sx, int sy) {
+    if (!rt.on || rt.gpu) return; HRESULT hr; rt_light(buf, pitch, sx, sy);
     ID3D11DeviceContext_CopyResource(rt.ctx, (ID3D11Resource*)rt.stage, (ID3D11Resource*)rt.out);
     D3D11_MAPPED_SUBRESOURCE m; if (FAILED(hr = ID3D11DeviceContext_Map(rt.ctx, (ID3D11Resource*)rt.stage, 0, D3D11_MAP_READ, 0, &m))) { rt_fail("Map", hr); return; }
     for (int y = 0; y < 480; y++) { const DWORD* s = (const DWORD*)((BYTE*)m.pData + y * m.RowPitch); WORD* d = (WORD*)((BYTE*)buf + y * pitch); DWORD* k = rt_K + y * 640; DWORD* g = rt_G + y * 640; WORD* o = rt_O + y * 640; for (int x = 0; x < 640; x++) { o[x] = d[x] = (WORD)s[x*4]; k[x] = s[x*4+1]; g[x] = s[x*4+2]; } }
     ID3D11DeviceContext_Unmap(rt.ctx, (ID3D11Resource*)rt.stage, 0);
     ID3D11ShaderResourceView* z4[4] = {0}; ID3D11DeviceContext_CSSetShaderResources(rt.ctx, 0, 4, z4);
-    rt.nv = rt.ni = rt_ncz = 0;
 }

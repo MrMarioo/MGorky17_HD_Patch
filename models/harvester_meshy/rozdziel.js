@@ -1,0 +1,14 @@
+const fs=require('fs');
+const {readChunks,parseObject}=require('../../Gorky17_mod/tools/msh_smooth.js');
+const c=readChunks(fs.readFileSync('../orig/harvester.msh')),objs=[];
+c.forEach((x,i)=>{if(x.type===4)objs.push(parseObject(x.raw,c[i+1].raw,c[i+2].raw,c[i+3].raw));});
+const save=(f,P,o)=>fs.writeFileSync(f,P.map(p=>'v '+p.join(' ')).join('\n')+'\n'+o.verts.map(v=>'vt '+v.uv[0]+' '+(1-v.uv[1])).join('\n')+'\n'+o.faces.map(t=>'f '+t.map(k=>(k+1)+'/'+(k+1)).join(' ')).join('\n')+'\n');
+save('cialo_oryg.obj',objs[1].verts.map(v=>v.p),objs[1]);
+const P=objs[0].verts.map(v=>v.p),n=P.length,m=[0,1,2].map(k=>P.reduce((s,p)=>s+p[k],0)/n),Q=P.map(p=>p.map((x,k)=>x-m[k]));
+const C=[0,1,2].map(a=>[0,1,2].map(b=>Q.reduce((s,p)=>s+p[a]*p[b],0)));
+const norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l);},dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const top=(M,perp)=>{let v=norm([.3,.5,.8]);for(let i=0;i<500;i++){v=M.map(r=>dot(r,v));if(perp){const d=dot(v,perp);v=v.map((x,k)=>x-d*perp[k]);}v=norm(v);}return v;};
+let X=top(C),Y=top(C,X);if(dot(X,[1,0,0])<0)X=X.map(x=>-x);if(dot(Y,[0,1,0])<0)Y=Y.map(x=>-x);
+const Z=[X[1]*Y[2]-X[2]*Y[1],X[2]*Y[0]-X[0]*Y[2],X[0]*Y[1]-X[1]*Y[0]];
+const a=8*Math.PI/180,R=p=>[p[0]*Math.cos(a)-p[1]*Math.sin(a),p[0]*Math.sin(a)+p[1]*Math.cos(a),p[2]];
+save('kosa_oryg.obj',Q.map(p=>R([dot(p,X),dot(p,Y),dot(p,Z)])),objs[0]);

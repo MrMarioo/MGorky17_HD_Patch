@@ -1,4 +1,8 @@
 // Draws the HD background through the game's Direct3D right after the background buffer is unlocked (0x408160). Any error falls back to the normal background.
+#ifndef HD_TEST
+#define HB_BUF (*(BYTE**)0x53D574)   // locked background and its pitch
+#define HB_PITCH (*(int*)0x53D570)
+#endif
 #define HB_TS 1024
 #define HB_TC 1008
 typedef struct { float x, y, z, rhw; DWORD c, s; float u0, v0, u1, v1; } HbV;
@@ -44,7 +48,7 @@ static HRESULT hb_tiles(IDirectDraw4* dd, IDirect3DDevice3* dev) {
     return S_OK;
 }
 static void hb_pre(void) {
-    if (!hb.on || !hb.pend) return; const BYTE* buf = *(BYTE**)0x53D574; int pitch = *(int*)0x53D570; if (!buf || pitch < 1280) { hb.pend = 0; return; }
+    if (!hb.on || !hb.pend) return; const BYTE* buf = HB_BUF; int pitch = HB_PITCH; if (!buf || pitch < 1280) { hb.pend = 0; return; }
     for (int y = 0; y < 480; y++) { const WORD* p = (const WORD*)(buf + y * pitch); const WORD* o = rt_O + y * 640; BYTE* m = hb.mask + y * 640; for (int x = 0; x < 640; x++) m[x] = p[x] == o[x]; }
 }
 static void hb_post(void) {

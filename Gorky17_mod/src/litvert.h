@@ -1,4 +1,5 @@
 // SSE replacement for the per-vertex lighting at 0x47E780 (fastcall, ecx = 20-byte vertex).
+#pragma once
 #include <xmmintrin.h>
 #include <emmintrin.h>
 static void __fastcall h_LitVert(float* v) {

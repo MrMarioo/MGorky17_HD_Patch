@@ -27,7 +27,17 @@ cbuffer C : register(b0) {
 Texture2D<uint>  Bg  : register(t0);    // 640x480 RGB565
 Texture2D<float> Dep : register(t1);
 Texture2D<float> Gn  : register(t2);
+#ifdef RYS
+#define KD_T t3
+#define KA_T t4
+#define KL_T t5
+#define KS_S s0
+#include "rys/cien.hlsl"
+#define CIEN_SRC 0.6
+#define CIEN_MOC 1.35
+#else
 Texture2DArray<float> Sm : register(t3);
+#endif
 RWTexture2D<uint4> Out : register(u0);
 RWStructuredBuffer<float4> BA : register(u1);
 RWStructuredBuffer<float> ST : register(u3);
@@ -35,6 +45,9 @@ RWStructuredBuffer<float4> BB : register(u2);
 static const float3 FF[6] = { float3(1,0,0), float3(-1,0,0), float3(0,1,0), float3(0,-1,0), float3(0,0,1), float3(0,0,-1) };
 static const float3 FR[6] = { float3(0,1,0), float3(0,-1,0), float3(-1,0,0), float3(1,0,0), float3(1,0,0), float3(-1,0,0) };
 static const float3 FU[6] = { float3(0,0,1), float3(0,0,1), float3(0,0,1), float3(0,0,1), float3(0,1,0), float3(0,1,0) };
+#ifdef RYS
+float smVis(int l, float3 P, float3 L, float D) { return 1 - saturate((1 - cienPostaci(l, P, Lc[l].w * CIEN_SRC, float2(1.0 + D * 0.002, 1.0))) * CIEN_MOC); }
+#else
 float smVis(int l, float3 P, float3 L, float D) {
     float3 d = P - L; int f = 0; float best = -1e9; for (int k = 0; k < 6; k++) { float t = dot(d, FF[k]); if (t > best) { best = t; f = k; } }
     float2 uv = float2(dot(d, FR[f]), dot(d, FU[f])) / best; float2 px = float2(uv.x * 0.5 + 0.5, 0.5 - uv.y * 0.5) * 512;
@@ -51,6 +64,7 @@ float smVis(int l, float3 P, float3 L, float D) {
     [unroll] for (int i = 0; i < 32; i++) { float an = i * 2.39996, rr = rad * sqrt((i + 0.5) / 32); float s = Sm.Load(int4(clamp(int2(px + float2(cos(an), sin(an)) * rr), 0, 511), l * 6 + f, 0)); o += (s > 0 && s < D - bias) ? 1 : 0; }
     return 1 - saturate(o / 32 * GRUB);
 }
+#endif
 
 float3 unproj(float2 uv, float zc) {
     float2 s = uv - scr.zw; float X = Oz.x > 0 ? s.x : -(s.x / 320 - 1) * zc, Y = Oz.x > 0 ? s.y : -(1 - s.y / 240) * zc;
@@ -202,5 +216,9 @@ void fin(uint3 id : SV_DispatchThreadID) {
     float3 K = Kh; uint3 kq = (uint3)round(saturate(K * 0.5) * 255); float3 G = max(o - ob, 0); uint3 gq = (uint3)round(saturate(G / 255) * 255);
     float dz = (hash(float2(id.yx) * 1.7) - 0.5);
     uint3 q = (uint3)clamp(o / 255 * float3(31, 63, 31) + dz, 0, float3(31, 63, 31));
-    Out[id.xy] = uint4((q.x << 11) | (q.y << 5) | q.z, (kq.x << 16) | (kq.y << 8) | kq.z, (gq.x << 16) | (gq.y << 8) | gq.z, 0);
+    // The RGB565 result truncates after dithering, half a step darker on average; w carries the same mean without the dither.
+    uint3 lq = (uint3)round(clamp(o - 127.5 / float3(31, 63, 31), 0, 255) * (1023.0 / 255));
+    // Upper half of x: 5 more bits of K per channel, gdev.hlsl divides by it.
+    uint3 kx = (uint3)clamp(round((saturate(K * 0.5) * 255 - float3(kq)) * 32) + 16, 0, 31);
+    Out[id.xy] = uint4((q.x << 11) | (q.y << 5) | q.z | (kx.x << 26) | (kx.y << 21) | (kx.z << 16), (kq.x << 16) | (kq.y << 8) | kq.z, (gq.x << 16) | (gq.y << 8) | gq.z, (lq.x << 20) | (lq.y << 10) | lq.z);
 }

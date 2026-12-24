@@ -1,0 +1,3 @@
+// node lustro.js in.glb out.glb : mirrors a single-mesh GLB at x=0 (positions and winding only; normals are recomputed later)
+const fs=require('fs'),[i,o]=process.argv.slice(2),b=fs.readFileSync(i),jl=b.readUInt32LE(12),J=JSON.parse(b.toString('utf8',20,20+jl)),B0=28+jl,p=J.meshes[0].primitives[0],at=a=>B0+(J.bufferViews[a.bufferView].byteOffset||0)+(a.byteOffset||0),A=J.accessors[p.attributes.POSITION],I=J.accessors[p.indices],s=I.componentType===5125?4:2;
+for(let k=0,q=at(A);k<A.count;k++,q+=12)b.writeFloatLE(-b.readFloatLE(q),q);for(let k=0,q=at(I);k<I.count;k+=3,q+=3*s)for(let n=0;n<s;n++){const t=b[q+s+n];b[q+s+n]=b[q+2*s+n];b[q+2*s+n]=t;}fs.writeFileSync(o,b);

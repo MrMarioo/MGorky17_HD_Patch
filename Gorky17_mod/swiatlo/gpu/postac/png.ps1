@@ -1,0 +1,2 @@
+# png.ps1 in.bmp out.png [x y w h scale]
+param([string]$i,[string]$o,[int]$x=0,[int]$y=0,[int]$w=0,[int]$h=0,[double]$s=1); Add-Type -A System.Drawing; $m=[Drawing.Image]::FromFile((Resolve-Path $i)); if(!$w){$w=$m.Width;$h=$m.Height}; $r=New-Object Drawing.Bitmap ([int]($w*$s)),([int]($h*$s)); $g=[Drawing.Graphics]::FromImage($r); $g.InterpolationMode='HighQualityBicubic'; $g.DrawImage($m,(New-Object Drawing.Rectangle 0,0,$r.Width,$r.Height),(New-Object Drawing.Rectangle $x,$y,$w,$h),'Pixel'); $g.Dispose(); $m.Dispose(); $r.Save((Join-Path $PWD $o))

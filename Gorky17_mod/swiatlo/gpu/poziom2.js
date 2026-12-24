@@ -10,6 +10,24 @@ const NAME=process.argv[2],P={
     {n:'reflektor 1',p:h(650,218),c:[1,.52,.16],m:5,r:420,s:2,d:F,c0:.62,c1:.95,g:6},
     {n:'reflektor 2',p:h(734,246),c:[1,.52,.16],m:5,r:420,s:2,d:F,c0:.62,c1:.95,g:6},
     {n:'czerwone',p:ray(880,30,45).map((v,i)=>v+(i===0?-6:0)),c:[1,.10,.07],m:7,r:260,s:2,d:nd([-.18,0,-1]),c0:.72,c1:.95,g:3}];}},
+ '01__port_castlegate':{lev:'dat_castlegate',otocz:+(process.env.OT||.95),kier:0.15,zab:[66515,71325],bg:'tlo_castlegate/o.png',
+  lampy:(at,off,nd,ray)=>{const B=[.88,.92,1],na=(p,u,v)=>{const g=at(u,v,[0,0,0]);return nd(g.map((c,i)=>c-p[i]));};
+   const D=[-262,528,135],N=ray(95,8,120),R=[-430,1035,70];
+   return [{n:'drzwi',p:D,c:[1,.72,.34],m:15,r:1150,s:6,cien:.9,d:na(D,380,260),c0:.30,c1:.88,g:0},
+    {n:'z lewej u gory',p:N,c:B,m:2.5,r:480,s:4,cien:.8,d:na(N,100,200),c0:.70,c1:.95,g:0},
+    {n:'z prawej',p:R,c:B,m:2.5,r:560,s:5,cien:.8,d:na(R,690,440),c0:.70,c1:.95,g:0}];}},
+ '01__port_store':{lev:'dat_store',otocz:+(process.env.OT||.95),kier:0.15,podnies:4,bg:'tlo_store/o.png',
+  lampy:(at,off,nd,ray)=>{const Z=[1,.74,.40],na=(p,u,v)=>{const g=at(u,v,[0,0,0]);return nd(g.map((c,i)=>c-p[i]));};
+   const W=ray(332,-50,130),O=ray(1000,60,100),L=[-300,50,190],S=[-262,232,190];
+   return [{n:'nad wozkiem',p:W,c:Z,m:9,r:620,s:3,d:na(W,400,150),c0:.82,c1:.95,g:0},
+    {n:'pomaranczowe z prawej',p:O,c:[1,.50,.16],m:6.5,r:640,s:3,d:na(O,880,290),c0:.72,c1:.94,g:0},
+    {n:'sufit dol lewo',p:L,c:Z,m:10,r:640,s:3,d:na(L,180,675),c0:.80,c1:.95,g:0},
+    {n:'sufit dol srodek',p:S,c:Z,m:10,r:640,s:3,d:na(S,535,672),c0:.80,c1:.95,g:0}];}},
+ '01__port_bulldozer2':{lev:'dat_bulldozer2',otocz:+(process.env.OT||1.05),kier:0.25,podnies:15,bg:'tlo_bulldozer2/o.png',
+  lampy:(at,off,nd,ray)=>{const B=[.88,.92,1],na=(p,u,v)=>{const g=at(u,v,[0,0,0]);return nd(g.map((c,i)=>c-p[i]));};
+   const A=[-640,-100,250],F=[-625,-610,230];
+   return [{n:'przy filarze z lewej',p:A,c:B,m:6,r:760,s:6,cien:.7,d:na(A,60,340),c0:.80,c1:.97,g:0},
+    {n:'z gory nad Owiczem',p:F,c:B,m:15,r:1100,s:5,cien:.8,d:na(F,540,300),c0:.70,c1:.95,g:0}];}},
  '01__port_bulldozer':{lev:'dat_bulldozer',otocz:0.32,zab:[58864,58357],
  kier:0.15,bg:'tlo_bulldozer/o.png',
   lampy:(at,off,nd)=>{const dir=(a,b,dz)=>{const d=[b[0]-a[0],b[1]-a[1],0];d[2]=dz*Math.hypot(d[0],d[1]);return nd(d);};
@@ -57,4 +75,6 @@ let o=16;for(const x of[...K.M,...K.T,K.S,K.za,K.zb]){f32(hd,o,x);o+=4;}hd.write
 const dep=Buffer.from(v.buffer);const lb=Buffer.alloc(4+LS.length*64);lb.writeUInt32LE(LS.length,0);LS.forEach((l,i)=>{const d=l.d||[0,0,0];[...l.p,...l.c,l.m,l.r,l.s,...d,l.c0||0,l.c1||0,l.g,l.cien||0].forEach((x,k)=>f32(lb,4+i*64+k*4,x));});
 fs.writeFileSync(__dirname+'/'+NAME+'.g17l',Buffer.concat([hd,dep,gain,lb]));
 for(const l of LS){const p=K.proj(l.p);console.log(l.n.padEnd(20),'swiat',l.p.map(c=>c.toFixed(0)).join(),'-> tlo',p[0].toFixed(0),p[1].toFixed(0));}
+// Share of the floor inside each cone that the lamp sees; the shader clamps rays that leave the picture to its edge, so an off-screen lamp can end up in the dark.
+if(!P.orto){const zw=1/Math.hypot(...K.unproj(w/2,h/2,-1).map((c,i)=>c-K.unproj(w/2,h/2,-2)[i]));for(const l of LS){let n=0,ok=0;for(let y=8;y<h;y+=24)for(let x=8;x<w;x+=24){const G=K.unproj(x,y,K.zc(v[y*w+x]));if(Math.abs(G[2]-GZ)>12)continue;const e=G.map((c,i)=>c-l.p[i]),D=Math.hypot(...e);if(D>l.r||(l.d&&e.reduce((a,c,i)=>a+c*l.d[i],0)/D<((l.c0||0)+(l.c1||0))/2))continue;n++;const a0=K.proj(G),a1=K.proj(l.p),st=Math.max(2,Math.min(160,Math.hypot(a1[0]-a0[0],a1[1]-a0[1])/2|0));let good=1;for(let k=1;k<st;k++){const t=(k+.5)/st;if(t>=.97)break;const p=K.proj(G.map((c,i)=>c+(l.p[i]-c)*t)),X=Math.max(0,Math.min(w-1,Math.round(p[0]))),Y=Math.max(0,Math.min(h-1,Math.round(p[1]))),dd=(K.zc(v[Y*w+X])-p[2])/zw;if(dd>5+Math.min(4,k*.3)&&dd<70){good=0;break;}}ok+=good;}console.log(l.n.padEnd(22),'oswietla podlogi',n,'pol, widzi',n?Math.round(100*ok/n)+'%':'-');}}
 console.log('ziemia z',GZ,'kamera->scena',cam.map(c=>c.toFixed(2)).join(),'SX,SY',K.SX,K.SY);

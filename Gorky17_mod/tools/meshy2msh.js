@@ -118,7 +118,7 @@ function closestOnTri(p, a, b, c) { // Ericson, returns [point, u, v, w] barycen
       if (!best || res.e < best.e) best = res;
     }
     const { th, sc, t } = best;
-    const P = apply(cen, th, sc, t); NV.forEach((v, i) => { v.p = P[i]; });
+    const P = argv.includes('--asis') ? NV.map(v => [0, 1, 2].map(k => g.P[v.src * 3 + k])) : apply(cen, th, sc, t); NV.forEach((v, i) => { v.p = P[i]; }); // --asis: already in game units (glb_pose.js), keep the position
     console.log(`dopasowanie ICP: obrot ${(th * 180 / Math.PI).toFixed(1)} st., blad ${err(P).toFixed(3)}`);
   }
   if (argv.includes('--fity')) { let l = 1e9, h = -1e9, ol = 1e9, oh = -1e9; for (const v of NV) { l = Math.min(l, v.p[1]); h = Math.max(h, v.p[1]); } for (const v of OV) { ol = Math.min(ol, v.p[1]); oh = Math.max(oh, v.p[1]); } const k = (oh - ol) / (h - l); for (const v of NV) v.p[1] = ol + (v.p[1] - l) * k; console.log('--fity: Y x' + k.toFixed(3) + ' przed wagami'); }
