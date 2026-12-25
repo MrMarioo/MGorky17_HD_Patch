@@ -1,4 +1,4 @@
-// test.exe BG UI Z LOAD SCROLL FRAMES [dump.raw]   - windowed only, see warianty.js for the variant numbers
+// test.exe BG UI Z LOAD SCROLL FRAMES [dump.raw]   - windowed only, see variants.js for the variant numbers
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_SECURE_NO_WARNINGS
 #define CINTERFACE
@@ -13,7 +13,7 @@
 #define DIRECTDRAW_VERSION 0x0600
 #include <ddraw.h>
 #include <d3d.h>
-#include "licznik.h"
+#include "counter.h"
 void slog(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); putchar('\n'); fflush(stdout); }
 #include "ui2d.h"
 static const GUID I_DD4 = {0x9c59509a,0x39bd,0x11d1,{0x8c,0x4a,0x00,0xc0,0x4f,0xd9,0x30,0xc5}}, I_D3D3 = {0xbb223240,0xe72b,0x11d0,{0xa9,0xb4,0x00,0xaa,0x00,0xc0,0x99,0x3e}}, I_HAL = {0x84e63de0,0x46aa,0x11cf,{0x81,0x6f,0x00,0x00,0xc0,0x20,0x15,0x6e}};

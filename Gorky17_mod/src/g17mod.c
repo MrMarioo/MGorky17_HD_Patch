@@ -408,7 +408,7 @@ static void __fastcall h_FaceNormals(BYTE* self) {
 }
 
 #include "hdicon.h"
-#include "locki.h"
+#include "locks.h"
 typedef void (__fastcall *HdSpr_t)(BYTE*, void*, int, int, int, void*); static HdSpr_t o_HdSpr;
 static void __fastcall h_HdSpr(BYTE* self, void* edx, int x, int y, int fr, void* src) { HdRec* r = hd_before(self, x, y, fr); o_HdSpr(self, edx, x, y, fr, src); if (r) hd_after(r); }
 static void install_hdicons(void) {
@@ -421,9 +421,9 @@ static void install_hdicons(void) {
 #define rt_log logf
 #include "../swiatlo/gpu/gdev.h"
 #include "../swiatlo/gpu/rtlib.h"
-#include "kafle.h"
-#include "brzeg.h"
-#include "../swiatlo/gpu/hdtlo.h"
+#include "tiles.h"
+#include "edge.h"
+#include "../swiatlo/gpu/hd_background.h"
 #include "../swiatlo/gpu/gdev_pass.h"
 static void gd_start(void) { if (gd.allow) gd_install(); }
 static int gd_waiting(void) { return gdp.pend; }
@@ -503,16 +503,17 @@ static void lu_draw(void* dv) {
 }
 static float g_fl_s[3]; static int g_fl_n;
 #define OG_BLISKO 110.f
-typedef struct { float s[3], w, k, c[3]; int n; } OgSk; static OgSk g_og[8]; static int g_ogn;
-static void og_dodaj(const float* P, float k, const float* c) { int i; float w = k + 1e-3f; for (i = 0; i < g_ogn; i++) { float d = 0; for (int j = 0; j < 3; j++) { float e = g_og[i].s[j] / g_og[i].w - P[j]; d += e * e; } if (d < OG_BLISKO * OG_BLISKO) break; }
-    if (i == g_ogn) { if (g_ogn >= 8) return; memset(&g_og[g_ogn++], 0, sizeof *g_og); } OgSk* o = &g_og[i]; for (int j = 0; j < 3; j++) o->s[j] += P[j] * w; o->w += w; o->n++; if (k > o->k) { o->k = k; memcpy(o->c, c, 12); } }
+typedef struct { float s[3], w, k, c[3]; int n; const void* own[RT_OWN]; } OgSk; static OgSk g_og[8]; static int g_ogn;
+static int og_dodaj(const float* P, float k, const float* c) { int i; float w = k + 1e-3f; for (i = 0; i < g_ogn; i++) { float d = 0; for (int j = 0; j < 3; j++) { float e = g_og[i].s[j] / g_og[i].w - P[j]; d += e * e; } if (d < OG_BLISKO * OG_BLISKO) break; }
+    if (i == g_ogn) { if (g_ogn >= 8) return -1; memset(&g_og[g_ogn++], 0, sizeof *g_og); } OgSk* o = &g_og[i]; for (int j = 0; j < 3; j++) o->s[j] += P[j] * w; o->w += w; o->n++; if (k > o->k) { o->k = k; memcpy(o->c, c, 12); } return i; }
+static void og_wlasc(int i, const void* o) { if (i < 0 || !o) return; const void** w = g_og[i].own; for (int k = 0; k < RT_OWN; k++) { if (w[k] == o) return; if (!w[k]) { w[k] = o; return; } } }
 static void og_klatka(void) {   // skupiska -> swiatla rt_og: to samo miejsce trzyma to samo swiatlo, bez ognia gasnie
     int uz[8] = {0}, ma[RT_OG] = {0};
     for (int pas = 0; pas < 2; pas++) for (int s = 0; s < RT_OG; s++) { RtDyn* L = &rt_og[s]; int b = -1; float bd = pas ? -1 : 200.f * 200.f; if (ma[s] || (!pas && L->K <= 0.02f)) continue;
         for (int i = 0; i < g_ogn; i++) { if (uz[i]) continue; if (pas) { float q = g_og[i].k * (1 + g_og[i].n * .1f); if (q > bd) { bd = q; b = i; } } else { float d = 0; for (int j = 0; j < 3; j++) { float e = g_og[i].s[j] / g_og[i].w - L->P[j]; d += e * e; } if (d < bd) { bd = d; b = i; } } }
         if (b < 0) continue; if (pas && L->K > 0.3f) continue;
-        OgSk* o = &g_og[b]; uz[b] = 1; ma[s] = 1; int m = o->n > 7 ? 6 : o->n - 1; for (int j = 0; j < 3; j++) { float p = o->s[j] / o->w; if (j == 2 && p < rt.gz + 25) p = rt.gz + 25; L->P[j] = pas ? p : L->P[j] * .4f + p * .6f; }
-        L->K = o->k * (1 + .12f * m); L->M = .7f; L->R = 650; memcpy(L->C, o->c, 12);
+        OgSk* o = &g_og[b]; uz[b] = 1; ma[s] = 1; int m = o->n > 7 ? 6 : o->n - 1; for (int j = 0; j < 3; j++) { float p = o->s[j] / o->w; if (j == 2 && p < rt.gz + 25) p = rt.gz + 25; L->P[j] = pas ? p : L->P[j] + (p - L->P[j]) * (o->own[0] ? .25f : .6f); }
+        L->K = o->k * (1 + .12f * m); L->M = .7f; L->R = 650; memcpy(L->C, o->c, 12); memcpy((void*)L->own, o->own, sizeof L->own);
         static int nl; if (nl < 60 && (pas || nl < 10)) { nl++; logf("OGIEN: swiatlo %d, sila %.2f, czesci %d, swiat %.0f %.0f %.0f", s, L->K, o->n, L->P[0], L->P[1], L->P[2]); } }
     for (int s = 0; s < RT_OG; s++) if (!ma[s]) rt_og[s].K *= 0.78f;
     { float sum = 0; for (int s = 0; s < RT_OG; s++) sum += rt_og[s].K; if (sum > 1.15f) for (int s = 0; s < RT_OG; s++) rt_og[s].K *= 1.15f / sum; }
@@ -570,7 +571,7 @@ static void ko_flush(void) {
     if (n) logf("KOLEJNOSC:%s", s);
 }
 static void oga_klatka(void);
-#include "postacie.h"
+#include "characters.h"
 static void __fastcall h_RtBg(void* self, void* edx) {
     rh.mode = 0; rp.got = 0;
     kf_klatka();
@@ -619,7 +620,11 @@ static void __fastcall h_RtBg(void* self, void* edx) {
         double a = gd_ms(); rt_frame((WORD*)buf, pitch, *(int*)0x54C068, *(int*)0x54C06C); hb.pend = hb.on && rt.on && lk_zoom() == 1; hb.sx = *(int*)0x54C068; hb.sy = *(int*)0x54C06C;
         g_rs.ms += gd_ms() - a; }
     g_rs.n++;
-    DWORD t = GetTickCount(); if (!g_rs.t0) g_rs.t0 = t; if (t - g_rs.t0 >= 5000) { g_rs.ms += gd_t.cpu + g_hb_ms; g_hb_ms = 0; logf("SWIATLO: 5 s: klatek %lu, droga %s, CPU srednio %.2f ms, GPU %.2f ms (%d pomiarow), rysunkow pomocniczych %d, przewiniecie %d,%d, postaci %d, trojkatow postaci %d, do map cieni %d z %d", g_rs.n, rt.gpu ? "dgVoodoo" : "wlasna", g_rs.ms / g_rs.n, gd_t.ng ? gd_t.gpu / gd_t.ng : 0, gd_t.ng, gd_t.touch, *(int*)0x54C068, *(int*)0x54C06C, rt.nc, g_rs_tri, rt_dr, rt_drw); for (int i = 0; i < rt.nc; i++) logf("SWIATLO:   bryla %.0f,%.0f,%.0f r %.0f", rt.C[i][0], rt.C[i][1], rt.C[i][2], rt.C[i][3]); g_rs.n = 0; g_rs.ms = 0; g_rs.t0 = t; memset(&gd_t, 0, sizeof gd_t); }
+    DWORD t = GetTickCount(); if (!g_rs.t0) g_rs.t0 = t; if (t - g_rs.t0 >= 5000) {
+        // Falls back to 640x480 when the light is slow and the frame rate really suffers, twice in a row.
+        static int zle; double gp = gd_t.ng > 20 ? gd_t.gpu / gd_t.ng : 0; zle = rt.sk > 1 && rt.frame > 600 && gp > 8 && g_rs.n * 1000.0 / (t - g_rs.t0) < 50 ? zle + 1 : 0;
+        if (zle > 1) { zle = 0; rt.sk = 1; logf("SWIATLO: karta nie wyrabia (GPU %.2f ms), swiatlo 640x480 do konca planszy", gp); }
+        g_rs.ms += gd_t.cpu + g_hb_ms; g_hb_ms = 0; logf("SWIATLO: 5 s: klatek %lu, droga %s, CPU srednio %.2f ms, GPU %.2f ms (%d pomiarow), rysunkow pomocniczych %d, przewiniecie %d,%d, postaci %d, trojkatow postaci %d, do map cieni %d z %d", g_rs.n, rt.gpu ? "dgVoodoo" : "wlasna", g_rs.ms / g_rs.n, gd_t.ng ? gd_t.gpu / gd_t.ng : 0, gd_t.ng, gd_t.touch, *(int*)0x54C068, *(int*)0x54C06C, rt.nc, g_rs_tri, rt_dr, rt_drw); for (int i = 0; i < rt.nc; i++) logf("SWIATLO:   bryla %.0f,%.0f,%.0f r %.0f", rt.C[i][0], rt.C[i][1], rt.C[i][2], rt.C[i][3]); g_rs.n = 0; g_rs.ms = 0; g_rs.t0 = t; memset(&gd_t, 0, sizeof gd_t); }
 }
 typedef HRESULT (STDMETHODCALLTYPE *RtDP_t)(void*, DWORD, DWORD, void*, DWORD, DWORD);
 typedef HRESULT (STDMETHODCALLTYPE *RtDIP_t)(void*, DWORD, DWORD, void*, DWORD, WORD*, DWORD, DWORD);
@@ -642,6 +647,7 @@ static void rt_dsample(const char* k, DWORD pt, DWORD fvf, const float* v, DWORD
 }
 static void ex_seen(void* d, DWORD fvf, void* v, DWORD n, int ab, const char* droga);
 static HRESULT STDMETHODCALLTYPE h_RtDP(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, DWORD f) { rt_dsample("DP", pt, fvf, (float*)v, n, 0); if (rt.on) { typedef HRESULT (STDMETHODCALLTYPE *GRS)(void*, DWORD, DWORD*); DWORD ab = 0; ((GRS)(*(void***)d)[21])(d, 27, &ab); ex_seen(d, fvf, v, n, ab, "DP"); if (ko.want) ko_draw(d, 0, v, n, 0, ab, 0); } return o_RtDP(d, pt, fvf, v, n, f); }
+#include "active_frame.h"
 #define SIATKA_FILL 0.12f
 static BYTE g_sv[65536 * 40]; static WORD g_sl[65536 * 4];
 #define SIATKA_LEKKA 0.62f
@@ -680,7 +686,7 @@ static int siatka(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, WORD* ix, DWOR
     memcpy(g_sv, v, n * st);
     if (SIATKA_LEKKA) {
         for (DWORD i = 0; i < n; i++) { BYTE* q = g_sv + i * st + 16; int atak = q[2] > q[1] + 20 || q[0] > q[1] + 20; q[3] = (BYTE)(q[3] * (atak ? 0.8f : SIATKA_LEKKA)); }
-        HRESULT h = o_RtDIP(d, pt, fvf, g_sv, n, ix, ni, f); static int o1; if (o1 < 3) { o1++; logf("SIATKA: przezroczystsza x%.2f, pol %lu, kolor %08lX -> 0x%08lX", SIATKA_LEKKA, ni / 6, *(DWORD*)((BYTE*)v + 16), h); } return 1; }
+        HRESULT h = rm_dip(d, pt, fvf, g_sv, n, ix, ni, f); static int o1; if (o1 < 3) { o1++; logf("SIATKA: przezroczystsza x%.2f, pol %lu, kolor %08lX -> 0x%08lX", SIATKA_LEKKA, ni / 6, *(DWORD*)((BYTE*)v + 16), h); } return 1; }
     for (DWORD i = 0; i < n; i++) { BYTE* q = g_sv + i * st + 16; int atak = q[2] > q[1] + 20 || q[0] > q[1] + 20; q[3] = (BYTE)(q[3] * (atak ? 0.55f : SIATKA_FILL)); if (atak) { q[0] = 20; q[1] = 20; q[2] = 200; } }
     RtDIP_t draw = o_RtDIP; HRESULT hr = draw(d, pt, fvf, g_sv, n, ix, ni, f);
     DWORD nl = 0; for (DWORD i = 0; i < ni; i += 6) { WORD a = ix[i], b = ix[i+1], c = ix[i+2], e = ix[i+5]; WORD q[8] = {a, b, b, c, c, e, e, a}; memcpy(g_sl + nl, q, 16); nl += 8; }
@@ -706,7 +712,7 @@ typedef struct { const char* k; int max; float c[3]; } ExTyp;
 static const ExTyp EX_T[] = { {"effects\\explosion1\\", 21, {1, .58f, .25f}}, {"effects\\explosion\\", 18, {1, .62f, .28f}}, {"effects\\molotov\\", 35, {1, .55f, .22f}},
     {"effects\\kulaexpl\\", 27, {.55f, .85f, 1}}, {"effects\\napalm\\", 0, {1, .55f, .22f}}, {"effects\\flame\\", 0, {1, .6f, .25f}},
     {"effects\\flame2\\", 0, {1, .6f, .25f}} };
-#include "ogien_aktor.h"
+#include "actor_fire.h"
 static struct { void* t; signed char typ; unsigned char kl, nf, wiek, lufa; BYTE* o; int f; DWORD h; } g_ext[256]; static int g_next;
 static BYTE* g_exo; static int g_exf;
 static DWORD ex_hash(const char* s) { DWORD h = 5381; for (int i = 0; s[i] && i < 127; i++) h = h * 33 + (BYTE)s[i]; return h; }
@@ -742,8 +748,8 @@ static void ex_seen(void* d, DWORD fvf, void* v, DWORD n, int ab, const char* dr
     float col[3] = {T->c[0], T->c[1], T->c[2]};
     if (ty == 6 && (fvf & 0x40)) { DWORD c = *(DWORD*)((BYTE*)v + 16); float bl = (c & 255) / 255.f - (c >> 16 & 255) / 255.f;
         if (!g_f2 || bl > g_f2b) { g_f2 = 1; g_f2b = bl; memcpy(g_f2p, P, 12); } }
-    if (k > 0.01f) og_dodaj(P, k, col); }
-static HRESULT STDMETHODCALLTYPE h_RtDIP(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, WORD* ix, DWORD ni, DWORD f) { rt_dsample("DIP", pt, fvf, (float*)v, n, ni); { typedef HRESULT (STDMETHODCALLTYPE *GRS)(void*, DWORD, DWORD*); GRS g = (GRS)(*(void***)d)[21]; DWORD ab = 0, zw = 1; g(d, 27, &ab); g(d, 14, &zw);   // 27 ALPHABLENDENABLE, 14 ZWRITEENABLE
+    if (k > 0.01f && !(ty == OG_PLOMIEN && oga_rysuje(P, k, col))) og_dodaj(P, k, col); }
+static HRESULT STDMETHODCALLTYPE h_RtDIP(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, WORD* ix, DWORD ni, DWORD f) { if (rm.on) { rm.kaw++; if (rm.off) rm.wys++; else return siatka(d, pt, fvf, v, n, ix, ni, f) ? S_OK : rm_dip(d, pt, fvf, v, n, ix, ni, f); } rt_dsample("DIP", pt, fvf, (float*)v, n, ni); { typedef HRESULT (STDMETHODCALLTYPE *GRS)(void*, DWORD, DWORD*); GRS g = (GRS)(*(void***)d)[21]; DWORD ab = 0, zw = 1; g(d, 27, &ab); g(d, 14, &zw);   // 27 ALPHABLENDENABLE, 14 ZWRITEENABLE
         if (!ab && zw && rt.on && rt_zok() && !g_lu_drawn) { g_lu_drawn = 1; lu_draw(d); }
         int ni0 = rt.ni; if (!ab && zw) rt_capture(pt, fvf, (const BYTE*)v, n, ix, ni); if (rt.on && ko.want) ko_draw(d, 1, v, n, ni, ab, rt.ni != ni0);
         if (rt.on) ex_seen(d, fvf, v, n, ab, "DIP"); if (ab && rt.on) { rt_flash_seen(d, (void*)g, pt, fvf, v, n); }
@@ -763,6 +769,8 @@ static void install_light(void) {
     o_RtBg = (RtBg_t)inline_hook(0x430720, sig, sizeof sig, (void*)h_RtBg, "swiatlo-tlo");
     static const BYTE sig2[] = { 0x8B, 0x54, 0x24, 0x04, 0xD9, 0x42, 0x28 };
     o_RtOmni = (RtOmni_t)inline_hook(0x47EDF0, sig2, sizeof sig2, (void*)h_RtOmni, "swiatlo-postacie");
+    oga_install();
+    char m[MAX_PATH]; _snprintf(m, MAX_PATH, "%s\\mala_mapa", d); if (GetFileAttributesA(m) != INVALID_FILE_ATTRIBUTES) { rt_skala = 1; logf("SWIATLO: plik mala_mapa, swiatlo 640x480"); }
     strcat(d, "\\stara_droga"); int stara = GetFileAttributesA(d) != INVALID_FILE_ATTRIBUTES; gd.allow = o_RtBg && o_HdUnlock && !stara;
     if (!gd.allow) logf("SWIATLO: urzadzenie dgVoodoo nieuzywane (%s)", stara ? "plik stara_droga" : "brak haka odblokowania bufora");
     if (o_RtBg) { cios_install(); rp_install(); }
@@ -798,6 +806,8 @@ static void install_patches(void) {
     o_SizeCode = (SizeCode_t)inline_hook(0x409f80, code_sig, sizeof code_sig, (void*)h_SizeCode, "size-code-512");
 }
 
+#include "pack.h"
+
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     DisableThreadLibraryCalls(inst);
@@ -822,9 +832,11 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
     iat_hook(exe, "KERNEL32.dll", "GetProcAddress", (void*)h_GetProcAddress, (void**)&o_GetProcAddress);
     iat_hook(exe, "DDRAW.dll", "DirectDrawCreate", (void*)h_DirectDrawCreate, (void**)&o_DirectDrawCreate);
     install_patches();
+    pk_install();
     install_locks();
     install_hdicons();
     install_light();
+    rm_install();
     prof_start(real);
     return TRUE;
 }

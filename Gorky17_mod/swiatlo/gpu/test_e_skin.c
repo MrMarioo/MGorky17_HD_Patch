@@ -9,7 +9,7 @@ static int e_zly; static DWORD e_off_at;
 #define LK_PROBE(at, x) (e_zly && (at) == 3 ? (e_zly = 0, 1) : (x))
 #include "../../src/g17mod.c"
 #define vtx_sites vtx_sites_gra
-#include "skin/gra.h"
+#include "skin/game.h"
 #define EXE "D:\\Steam\\steamapps\\common\\Gorky 17\\gorky17.exe"
 typedef struct { GMesh m[16]; int n, nb, nk; char name[64]; float *bones, *cur, size; float** ref; } Model;
 static BYTE* slurp(const char* p, long* n) { FILE* f = fopen(p, "rb"); if (!f) { printf("brak %s\n", p); exit(3); } fseek(f, 0, SEEK_END); *n = ftell(f); rewind(f); BYTE* b = malloc(*n + 16); fread(b, 1, *n, f); fclose(f); return b; }

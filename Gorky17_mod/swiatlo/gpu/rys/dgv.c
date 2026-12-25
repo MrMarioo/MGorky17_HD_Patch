@@ -20,11 +20,11 @@ static void rt_log(const char* f, ...) { va_list a; if (!getenv("LOG")) return; 
 #pragma comment(lib, "dxguid.lib")
 #define ry_log(...) (printf(__VA_ARGS__), printf("\n"))
 #define sk_log ry_log
-#include "rys.h"
-#include "hak.h"
-#include "scena.h"
-#include "wczytaj.h"
-#include "obraz.h"
+#include "draw.h"
+#include "hook.h"
+#include "scene.h"
+#include "load.h"
+#include "picture.h"
 #define CK(x) do { HRESULT h_ = (x); if (FAILED(h_)) { printf("BLAD linia %d: 0x%08lX\n", __LINE__, h_); fflush(stdout); ExitProcess(3); } } while (0)
 static const GUID I_DD4 = {0x9c59509a,0x39bd,0x11d1,{0x8c,0x4a,0x00,0xc0,0x4f,0xd9,0x30,0xc5}}, I_D3D3 = {0xbb223240,0xe72b,0x11d0,{0xa9,0xb4,0x00,0xaa,0x00,0xc0,0x99,0x3e}}, I_HAL = {0x84e63de0,0x46aa,0x11cf,{0x81,0x6f,0x00,0x00,0xc0,0x20,0x15,0x6e}}, I_TEX = {0x93281502,0x8cf8,0x11d0,{0x89,0xab,0x00,0xa0,0xc9,0x05,0x41,0x29}};
 #define FVF 0x2C4
@@ -89,4 +89,4 @@ static BYTE* grab(D3D11_TEXTURE2D_DESC* d) {
 
 static WORD bg565[640 * 480], z16[640 * 480]; static int prep_ok; static RyLevel rl;
 static void lock_fill(IDirectDrawSurface4* s, const WORD* p) { DDSURFACEDESC2 d; memset(&d, 0, sizeof d); d.dwSize = sizeof d; CK(IDirectDrawSurface4_Lock(s, NULL, &d, DDLOCK_WAIT, NULL)); for (int y = 0; y < 480; y++) memcpy((BYTE*)d.lpSurface + y * d.lPitch, p + y * 640, 1280); IDirectDrawSurface4_Unlock(s, NULL); }
-#include "dgv_proby.h"
+#include "dgv_checks.h"

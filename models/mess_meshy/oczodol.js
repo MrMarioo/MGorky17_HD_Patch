@@ -1,0 +1,4 @@
+// node oczodol.js in.glb out.glb : squashes the round socket of the Meshy body into the eye opening of the original (4 x 2.5 units), so the lids can close it
+const fs=require('fs'),[i,o]=process.argv.slice(2),b=Buffer.from(fs.readFileSync(i)),jl=b.readUInt32LE(12),j=JSON.parse(b.toString('utf8',20,20+jl)),p=j.meshes[0].primitives[0],a=j.accessors[p.attributes.POSITION],v=j.bufferViews[a.bufferView],B=28+jl+(v.byteOffset||0)+(a.byteOffset||0),st=v.byteStride||12;
+const CY=.003,R=.06,KX=1.32,KY=.87;let n=0;for(let k=0;k<a.count;k++){const q=B+k*st,x=b.readFloatLE(q),y=b.readFloatLE(q+4)-CY,z=b.readFloatLE(q+8);if(z<-.05)continue;const r=Math.hypot(x,y)/R,t=Math.max(0,Math.min(1,(r-1.1)/2.2)),w=(1-t*t*(3-2*t))*Math.min(1,(z+.05)/.05);if(w<=0)continue;b.writeFloatLE(x*(1+(KX-1)*w),q);b.writeFloatLE(CY+y*(1+(KY-1)*w),q+4);n++;}
+fs.writeFileSync(o,b);console.log('punktow',n);

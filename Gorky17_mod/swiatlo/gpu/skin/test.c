@@ -11,7 +11,7 @@
 #include "skin_sse.h"
 #include "normals_now.h"
 #include "../../../src/litvert.h"
-#include "gra.h"
+#include "game.h"
 #include "draw_vs.h"
 #include "draw_ps.h"
 #include "depth_vs.h"

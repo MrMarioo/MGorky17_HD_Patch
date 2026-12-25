@@ -1,4 +1,4 @@
-// dgv.exe frame.bin [orto] : draws a recorded frame through the game's dgVoodoo (small window) and puts postac.h on top.
+// dgv.exe frame.bin [orto] : draws a recorded frame through the game's dgVoodoo (small window) and puts character.h on top.
 // With black light every model sample must turn black and nothing else may change; the rest is reported as an error.
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_SECURE_NO_WARNINGS
@@ -11,7 +11,7 @@
 #include <ddraw.h>
 #include <d3d.h>
 #include <d3d11.h>
-#include "../postac.h"
+#include "../character.h"
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxguid.lib")
 #pragma comment(lib, "user32.lib")

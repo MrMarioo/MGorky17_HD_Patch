@@ -1,4 +1,4 @@
-const fs=require('fs'),p='../../tools/hound_reka.js';let s=fs.readFileSync(p,'utf8');const i=s.indexOf('const o=objs.reduce'),j=s.indexOf('const keep=[]');
+const fs=require('fs'),p='../../tools/hound_arm.js';let s=fs.readFileSync(p,'utf8');const i=s.indexOf('const o=objs.reduce'),j=s.indexOf('const keep=[]');
 s=s.slice(0,i)+`const o=objs.reduce((a,b)=>a.verts.length>b.verts.length?a:b),V=o.verts;
 const sub=(a,b)=>a.map((x,k)=>x-b[k]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nor=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l);};
 // czyste ciecie plaszczyzna pod lokciem: y = Y0 + K*(z-Z0); tylko prawa reka

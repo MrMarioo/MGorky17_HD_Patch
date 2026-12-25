@@ -1,0 +1,5 @@
+// node samo_cialo.js orig.msh out.msh : original without the gun and the six strips, used only as the source of bone weights
+const fs=require('fs'),{readChunks,parseObject,writeObject}=require('../../tools/msh_smooth.js'),A=require('../../tools/anim_lib.js');const[i,o]=process.argv.slice(2),c=readChunks(fs.readFileSync(i)),at=c.findIndex(x=>x.type===4),q=parseObject(c[at].raw,c[at+1].raw,c[at+2].raw,c[at+3].raw);
+const id=new Map(),W=q.verts.map(v=>{const k=A.key(v);if(!id.has(k))id.set(k,id.size);return id.get(k);}),p=[...Array(id.size).keys()],f=i=>{while(p[i]!==i)i=p[i]=p[p[i]];return i;};for(const t of q.faces){p[f(W[t[0]])]=f(W[t[1]]);p[f(W[t[1]])]=f(W[t[2]]);}
+const n={};new Set(W).forEach(i=>n[f(i)]=(n[f(i)]||0)+1);const ok=i=>n[f(W[i])]>100,m=new Map(),V=[];q.verts.forEach((v,i)=>{if(ok(i)){m.set(i,V.length);V.push(v);}});q.faces=q.faces.filter(t=>ok(t[0])).map(t=>t.map(i=>m.get(i)));q.verts=V;
+const w=writeObject(q);fs.writeFileSync(o,Buffer.concat(c.map((x,k)=>k>=at&&k<at+4?w[x.type]:x.raw)));console.log('punktow',V.length,'tr',q.faces.length);

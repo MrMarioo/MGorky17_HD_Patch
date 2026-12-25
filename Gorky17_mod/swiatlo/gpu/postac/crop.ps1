@@ -1,0 +1,4 @@
+# crop.ps1 out.png "name,x,y,w,h" ... : crops wyn\name_przed.bmp (top) and wyn\name_po.bmp (bottom), side by side
+param([string]$o,[string[]]$c); Add-Type -A System.Drawing; $W=960; $H=720; $n=$c.Count; $r=New-Object Drawing.Bitmap ($W*$n),(($H+40)*2); $g=[Drawing.Graphics]::FromImage($r); $g.Clear([Drawing.Color]::FromArgb(30,30,30)); $g.InterpolationMode='HighQualityBicubic'; $f=New-Object Drawing.Font 'Arial',20,([Drawing.FontStyle]::Bold)
+for($i=0;$i -lt $n;$i++){ $p=$c[$i].Split(';'); $j=0; foreach($k in 'przed','po'){ $m=[Drawing.Image]::FromFile("$PSScriptRoot\wyn\$($p[0])_$k.bmp"); $g.DrawImage($m,(New-Object Drawing.Rectangle ($i*$W),($j*($H+40)+40),$W,$H),(New-Object Drawing.Rectangle ([int]$p[1]),([int]$p[2]),([int]$p[3]),([int]$p[4])),'Pixel'); $m.Dispose(); $g.DrawString("$(@('PRZED','PO')[$j]): $($p[5])",$f,[Drawing.Brushes]::White,($i*$W+6),($j*($H+40)+4)); $j++ } }
+$g.Dispose(); $r.Save($o)

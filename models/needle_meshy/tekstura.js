@@ -1,0 +1,8 @@
+// node tekstura.js in.png out.png : tones down the tiny scale grain Meshy put on the skin and takes some gray out of the green skin; nothing gets brighter than the smoothed source
+const fs=require('fs'),SL=require('../../tools/spr_lib.js'),src=fs.readFileSync('../../tools/g17tex.js','utf8'),readPng=new Function('require',src.slice(0,src.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
+const[i,o]=process.argv.slice(2),KEEP=.35,SIG=2,m=readPng(i),{w,h}=m,d=Buffer.from(m.rgb),R=6,k=Array.from({length:2*R+1},(_,q)=>Math.exp(-((q-R)**2)/(2*SIG*SIG))),s=k.reduce((a,b)=>a+b),t=new Float32Array(w*h*3),b=new Float32Array(w*h*3);
+for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let c=0;c<3;c++){let a=0;for(let q=-R;q<=R;q++)a+=d[(y*w+Math.max(0,Math.min(w-1,x+q)))*3+c]*k[q+R];t[(y*w+x)*3+c]=a/s;}
+for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let c=0;c<3;c++){let a=0;for(let q=-R;q<=R;q++)a+=t[(Math.max(0,Math.min(h-1,y+q))*w+x)*3+c]*k[q+R];b[(y*w+x)*3+c]=a/s;}
+const sm=(a,c,x)=>{x=Math.max(0,Math.min(1,(x-a)/(c-a)));return x*x*(3-2*x);};let n=0,A=[0,0,0],Z=[0,0,0];
+for(let p=0;p<w*h;p++){const B=[b[p*3],b[p*3+1],b[p*3+2]],f=sm(.2,.42,(Math.min(B[0],B[1])-B[2])/Math.max(20,B[1]))*sm(.72,.86,B[1]/Math.max(1,B[0])),q=B.map((x,c)=>x+KEEP*(d[p*3+c]-x)),l=.3*q[0]+.59*q[1]+.11*q[2],dk=1-.3*f*(1-sm(40,85,l)),g=[q[0]*dk,q[1]*dk,q[2]*dk*(1-.35*f)];if(f>.8){n++;for(let c=0;c<3;c++){A[c]+=d[p*3+c];Z[c]+=g[c];}}for(let c=0;c<3;c++)d[p*3+c]=Math.max(0,Math.min(255,Math.round(g[c])));}
+console.log('skora',(n/w/h*100).toFixed(0)+'%','sredni kolor',A.map(x=>(x/n).toFixed(0)).join(),'->',Z.map(x=>(x/n).toFixed(0)).join());fs.writeFileSync(o,SL.png({w,h,rgb:d,a:Buffer.alloc(w*h,255)}));

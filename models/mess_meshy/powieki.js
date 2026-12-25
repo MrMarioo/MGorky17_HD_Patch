@@ -1,0 +1,6 @@
+// node powieki.js in.msh out.msh : lids of the round socket; the upper half of the rim follows bone 1, the lower half bone 3, the corners 2 and 4 (as in the original), fading out into the hub
+const fs=require('fs'),{readChunks,parseObject,writeObject}=require('../../tools/msh_smooth.js'),[i,o]=process.argv.slice(2),c=readChunks(fs.readFileSync(i)),at=c.map((x,k)=>x.type===4?k:-1).filter(k=>k>=0)[3],q=parseObject(c[at].raw,c[at+1].raw,c[at+2].raw,c[at+3].raw);
+const CX=.5,CY=-5.45,RX=1.9,RY=1.25,st=(x,a,b)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};let n=0;
+for(const v of q.verts){const[x,y,z]=v.p,dx=(x-CX)/RX,dy=(y-CY)/RY,r=Math.hypot(dx,dy);if(r>2.7||z<3.6)continue;const L=(1-st(r,1.25,2.6))*st(z,3.6,4.6);if(L<.01)continue;const s=Math.abs(dy)/(r||1),m=new Map(v.w.filter(([b])=>b!==1&&b!==2&&b!==3&&b!==4)),t=[...m.values()].reduce((a,b)=>a+b,0);if(!t)m.set(0,1);for(const[b,w]of m)m.set(b,w/(t||1)*100*(1-L));
+ m.set(dy>0?1:3,100*L*s);m.set(dx>0?2:4,100*L*(1-s));let e=[...m].filter(w=>w[1]>.5).sort((a,b)=>b[1]-a[1]).slice(0,4);const S=e.reduce((a,w)=>a+w[1],0);v.w=e.map(([b,w])=>[b,w*100/S]);n++;}
+const w=writeObject(q);fs.writeFileSync(o,Buffer.concat(c.map((x,k)=>k>=at&&k<at+4?w[x.type]:x.raw)));console.log('powieki: punktow',n);

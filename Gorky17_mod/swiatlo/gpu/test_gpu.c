@@ -26,9 +26,9 @@ static void probe(void* x, int after);
 #define GD_PROBE(x, after) probe(x, after)
 #include "gdev.h"
 #include "rtlib.h"
-#include "hdtlo.h"
+#include "hd_background.h"
 #include "gdev_pass.h"
-#include "test_gpu_okno.h"
+#include "test_gpu_window.h"
 
 static int g_stan, g_stan_n, g_stan_zle;
 static int snap(ID3D11DeviceContext* x, void** o) {

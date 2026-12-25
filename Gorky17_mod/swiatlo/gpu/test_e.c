@@ -39,8 +39,8 @@ static double gd_ms(void) { static LARGE_INTEGER f; LARGE_INTEGER t; if (!f.Quad
 static FARPROC e_gpa(HMODULE m, const char* n) { return !strcmp(n, "DirectDrawCreate") ? (FARPROC)DirectDrawCreate : GetProcAddress(m, n); }
 #define GetProcAddress e_gpa
 #endif
-#include "test_gpu_okno.h"
-#include "test_e_licz.h"
+#include "test_gpu_window.h"
+#include "test_e_count.h"
 #define EXE "D:\\Steam\\steamapps\\common\\Gorky 17\\gorky17.exe"
 
 static int e_exe(void) {
@@ -92,7 +92,7 @@ static char e_name[320]; static int e_save; static void (__cdecl *e_pres)(void);
 static void __cdecl s_present(void) { if (e_save) { int n = gd.n; if (!n && ec_x) { ID3D11DeviceContext_GetDevice(ec_x, &gd.dev[0]); gd.n = 1; } target(dev, e_name); if (!n && ec_x) ID3D11Device_Release(gd.dev[0]); gd.n = n; e_save = 0; } e_pres(); }
 static int start(void) {
     for (int i = 0; i < 50; i++) { STARTUPINFOA s = {sizeof s}; PROCESS_INFORMATION p; char me[MAX_PATH]; DWORD c = 8; GetModuleFileNameA(NULL, me, MAX_PATH); SetEnvironmentVariableA("GRA_ADRESY", "1"); if (!CreateProcessA(me, GetCommandLineA(), NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, NULL, &s, &p)) return 7;
-        if (VirtualAllocEx(p.hProcess, (void*)0x400000, 0x240000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)) { ResumeThread(p.hThread); if (WaitForSingleObject(p.hProcess, 55000)) TerminateProcess(p.hProcess, 6); GetExitCodeProcess(p.hProcess, &c); return c; }
+        if (VirtualAllocEx(p.hProcess, (void*)0x400000, 0x240000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)) { ResumeThread(p.hThread); if (WaitForSingleObject(p.hProcess, getenv("OKNO") ? INFINITE : 55000)) TerminateProcess(p.hProcess, 6); GetExitCodeProcess(p.hProcess, &c); return c; }
         TerminateProcess(p.hProcess, 0); CloseHandle(p.hThread); CloseHandle(p.hProcess); }
     return 8; }
 static int envi(const char* n, int d) { return getenv(n) ? atoi(getenv(n)) : d; }

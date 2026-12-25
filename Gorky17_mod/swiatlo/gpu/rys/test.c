@@ -13,15 +13,15 @@ static void rt_log(const char* f, ...) { va_list a; if (!getenv("LOG")) return; 
 #pragma comment(lib, "d3dcompiler.lib")
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "user32.lib")
-#include "../postac/postac.h"
+#include "../postac/character.h"
 #define ry_log(...) (printf(__VA_ARGS__), printf("\n"))
 #define sk_log ry_log
-#include "rys.h"
-#include "scena.h"
-#include "wczytaj.h"
+#include "draw.h"
+#include "scene.h"
+#include "load.h"
 #define CK(x) do { HRESULT h_ = (x); if (FAILED(h_)) { printf("BLAD linia %d: 0x%08lX\n", __LINE__, h_); exit(3); } } while (0)
 
-#include "obraz.h"
+#include "picture.h"
 static ID3D11ShaderResourceView* tex(const BYTE* p, int w, int h) {
     D3D11_TEXTURE2D_DESC d = { w, h, 0, 1, DXGI_FORMAT_B8G8R8A8_UNORM, { 1, 0 }, 0, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, 0, D3D11_RESOURCE_MISC_GENERATE_MIPS }; ID3D11Texture2D* t; ID3D11ShaderResourceView* v; CK(ID3D11Device_CreateTexture2D(rt.dev, &d, NULL, &t)); CK(ID3D11Device_CreateShaderResourceView(rt.dev, (ID3D11Resource*)t, NULL, &v));
     ID3D11DeviceContext_UpdateSubresource(rt.ctx, (ID3D11Resource*)t, 0, NULL, p, w * 4, 0); ID3D11DeviceContext_GenerateMips(rt.ctx, v); ID3D11Texture2D_Release(t); return v;
@@ -40,7 +40,7 @@ static ID3D11ShaderResourceView* hd; static float hdk[2];
 static int texid(const char* n) { for (int i = 0; i < ntx; i++) if (!strcmp(stn[i], n)) return i; char p[300]; int w, h; _snprintf(p, 300, "../../../tekstury_nowe/%s.png", n); BYTE* b = img(p, &w, &h); stx[ntx] = tex(b, w, h); free(b); strcpy(stn[ntx], n); return ntx++; }
 
 static ID3D11Texture2D *tg, *rs, *stg, *dtx; static ID3D11RenderTargetView* rtv; static ID3D11DepthStencilView* dsv; static ID3D11VertexShader *gvs, *bvs; static ID3D11PixelShader *gps, *bps; static ID3D11InputLayout* gil; static ID3D11Buffer *gvb, *gib, *gcb; static ID3D11DepthStencilState* gds; static ID3D11RasterizerState* grs; static ID3D11SamplerState* smp; static ID3D11ShaderResourceView* slit;
-static ID3DBlob* sh(const char* e, const char* t) { ID3DBlob *b = NULL, *m = NULL; if (FAILED(D3DCompileFromFile(L"podglad.hlsl", NULL, NULL, e, t, 0, 0, &b, &m))) { puts((char*)ID3D10Blob_GetBufferPointer(m)); exit(4); } return b; }
+static ID3DBlob* sh(const char* e, const char* t) { ID3DBlob *b = NULL, *m = NULL; if (FAILED(D3DCompileFromFile(L"preview.hlsl", NULL, NULL, e, t, 0, 0, &b, &m))) { puts((char*)ID3D10Blob_GetBufferPointer(m)); exit(4); } return b; }
 static void target(void) {
     ID3D11Device* d = rt.dev; D3D11_TEXTURE2D_DESC t = { W3, H3, 1, 1, DXGI_FORMAT_R8G8B8A8_TYPELESS, { 4, 0 }, 0, D3D11_BIND_RENDER_TARGET }; CK(ID3D11Device_CreateTexture2D(d, &t, NULL, &tg)); D3D11_RENDER_TARGET_VIEW_DESC rv = { DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_RTV_DIMENSION_TEXTURE2DMS }; CK(ID3D11Device_CreateRenderTargetView(d, (ID3D11Resource*)tg, &rv, &rtv));
     t.Format = DXGI_FORMAT_D16_UNORM; t.BindFlags = D3D11_BIND_DEPTH_STENCIL; CK(ID3D11Device_CreateTexture2D(d, &t, NULL, &dtx)); CK(ID3D11Device_CreateDepthStencilView(d, (ID3D11Resource*)dtx, NULL, &dsv)); t.Format = DXGI_FORMAT_R8G8B8A8_UNORM; t.SampleDesc.Count = 1; t.BindFlags = 0; CK(ID3D11Device_CreateTexture2D(d, &t, NULL, &rs)); t.Usage = D3D11_USAGE_STAGING; t.CPUAccessFlags = D3D11_CPU_ACCESS_READ; CK(ID3D11Device_CreateTexture2D(d, &t, NULL, &stg));
@@ -84,7 +84,7 @@ static void cam_game(RyCam* c) {
 }
 static int ry_dyn(RyDyn* o) { int n = 0; for (int i = 0; i < nd; i++, n++) { memset(&o[n], 0, sizeof *o); memcpy(o[n].p, dyn[i].P, 12); o[n].r = dyn[i].R; for (int k = 0; k < 3; k++) o[n].c[k] = dyn[i].C[k] * 3.5f * dyn[i].K * dyn[i].M; o[n].src = 3; o[n].fire = i > 0; } for (int i = 0; i < first && n < 12; i++, n++) { float* t = (float*)((BYTE*)0x612A00 + i * 0x30); memset(&o[n], 0, sizeof *o); memcpy(o[n].p, t + 8, 12); o[n].r = t[11]; memcpy(o[n].c, t + 3, 12); o[n].plain = 1; } return n; }
 static int collect(int* id, int* tx) { int n = 0; for (int i = 0; i < nmo; i++) { const BYTE* arr = G((BYTE*)mo[i].model + 0x24, BYTE*); for (int k = mo[i].a0; k <= mo[i].a1; k++) { tx[n] = G(arr + k * 0x88 + 0x6C, int); id[n] = ry_add(arr + k * 0x88, mo[i].bones, mo[i].nb, mo[i].top, mo[i].topt, mo[i].act, mo[i].act == przez_gre ? RY_CAST : 0); if (id[n] < 0) printf("odrzucona siatka %d modelu %d\n", k, i); n++; } } return n; }
-#include "promienie.h"
+#include "rays.h"
 
 static int dcmp(const void* a, const void* b) { double x = *(double*)a, y = *(double*)b; return x < y ? -1 : x > y; }
 // GPU time of the background light: shadows from the camera-facing triangles (with their maps) against lookups in the module's atlas.

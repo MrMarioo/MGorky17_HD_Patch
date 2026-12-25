@@ -1,0 +1,4 @@
+// node zloz.js body.msh left.msh right.msh out.msh : object 0 = left block, 1 = right block, 2 = body; UVs moved into the shared atlas (body u 0..1440/2048)
+const fs=require('fs'),{readChunks,parseObject,writeObject}=require('../../tools/msh_smooth.js'),[b,l,p,o]=process.argv.slice(2),R=f=>{const c=readChunks(fs.readFileSync(f));return[c,c.map((x,k)=>x.type===4?k:-1).filter(k=>k>=0)];},U=1440/2048;
+const[C,at]=R(b),w=[[l,0],[p,1],[b,2]].map(([f,n])=>{const[c,a]=R(f),q=parseObject(c[a[n]].raw,c[a[n]+1].raw,c[a[n]+2].raw,c[a[n]+3].raw);q.verts.forEach(v=>v.uv=[n===2?v.uv[0]*U:U+v.uv[0]*(1-U),v.uv[1]]);console.log('obiekt',n,'tr',q.faces.length);return writeObject(q);});
+fs.writeFileSync(o,Buffer.concat(C.map((x,k)=>{for(const n of[0,1,2])if(k>=at[n]&&k<at[n]+4)return w[n][x.type];return x.raw;})));

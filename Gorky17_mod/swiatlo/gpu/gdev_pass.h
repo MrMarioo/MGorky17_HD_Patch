@@ -34,7 +34,7 @@ static int gd_level(const char* file) {
 static int gd_init(void) {
     if (gdp.init) return 1; ID3D11Device* d = rt.dev; HRESULT hr;
     if (FAILED(hr = ID3D11Device_CreateVertexShader(d, g_gd_vs, sizeof g_gd_vs, NULL, &gdp.vs)) || FAILED(hr = ID3D11Device_CreatePixelShader(d, g_gd_ps, sizeof g_gd_ps, NULL, &gdp.ps)) || FAILED(hr = ID3D11Device_CreatePixelShader(d, g_gd_pshd, sizeof g_gd_pshd, NULL, &gdp.pshd))) return gd_fail("shadery", hr);
-    D3D11_BUFFER_DESC b = {0}; b.ByteWidth = 48; b.BindFlags = D3D11_BIND_CONSTANT_BUFFER; if (FAILED(hr = ID3D11Device_CreateBuffer(d, &b, NULL, &gdp.cb))) return gd_fail("bufor stalych", hr);
+    D3D11_BUFFER_DESC b = {0}; b.ByteWidth = 64; b.BindFlags = D3D11_BIND_CONSTANT_BUFFER; if (FAILED(hr = ID3D11Device_CreateBuffer(d, &b, NULL, &gdp.cb))) return gd_fail("bufor stalych", hr);
     if (!(gdp.msr = rt_tex(DXGI_FORMAT_R8_UINT, 640, 480, NULL, 0, &gdp.mt))) return gd_fail("maska", E_FAIL);
     D3D11_SAMPLER_DESC s = {0}; s.Filter = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT; s.AddressU = s.AddressV = s.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP; s.MaxLOD = D3D11_FLOAT32_MAX; if (FAILED(hr = ID3D11Device_CreateSamplerState(d, &s, &gdp.smp))) return gd_fail("sampler", hr);
     D3D11_RASTERIZER_DESC r = {0}; r.FillMode = D3D11_FILL_SOLID; r.CullMode = D3D11_CULL_NONE; r.DepthClipEnable = TRUE; r.MultisampleEnable = TRUE; if (FAILED(hr = ID3D11Device_CreateRasterizerState(d, &r, &gdp.rs))) return gd_fail("rasterizer", hr);
@@ -87,7 +87,7 @@ static void gd_points(ID3D11DeviceContext* x) {
         r->busy = 0; if (FAILED(hr)) continue; for (int k = 0; k < GD_ASK; k++) if (r->on[k]) gd_k[k] = ((DWORD*)m.pData)[k * 4 + 1] | 0xFF000000; GD_C(Unmap)(x, (ID3D11Resource*)r->t, 0); }
     if (!gdp.asked) return; gdp.asked = 0;
     for (int i = 0; i < GD_RING; i++) { GdRead* r = &gdp.rd[i]; if (r->busy) continue; r->busy = 1;
-        for (int k = 0; k < GD_ASK; k++) { int px = gd_ask[k].x, py = gd_ask[k].y; r->on[k] = px >= 0 && py >= 0 && px < 640 && py < 480; if (!r->on[k]) continue; D3D11_BOX b = {px, py, 0, px + 1, py + 1, 1}; GD_C(CopySubresourceRegion)(x, (ID3D11Resource*)r->t, 0, k, 0, 0, (ID3D11Resource*)rt.out, 0, &b); }
+        for (int k = 0; k < GD_ASK; k++) { int px = gd_ask[k].x, py = gd_ask[k].y; r->on[k] = px >= 0 && py >= 0 && px < 640 && py < 480; if (!r->on[k]) continue; int q = rt.sk; D3D11_BOX b = {px * q, py * q, 0, px * q + 1, py * q + 1, 1}; GD_C(CopySubresourceRegion)(x, (ID3D11Resource*)r->t, 0, k, 0, 0, (ID3D11Resource*)rt.out, 0, &b); }
         return; }
 }
 static void gd_clock(ID3D11DeviceContext* x, int end) {
@@ -101,7 +101,7 @@ static void gd_clock(ID3D11DeviceContext* x, int end) {
 static void gd_compose(ID3D11DeviceContext* x, ID3D11RenderTargetView* rtv, const D3D11_VIEWPORT* v) {
     ID3D11UnorderedAccessView* zu[4] = {0}; GD_C(CSSetUnorderedAccessViews)(x, 0, 4, zu, NULL); int hd = gdp.hd != NULL;
     const GdView* w = &gdp.w; float kx = 640 / v->Width * w->k[0], ky = 480 / v->Height * w->k[1], bf[4] = {0};
-    float c[12] = {v->TopLeftX + w->s - w->o[0] / kx, v->TopLeftY + w->s - w->o[1] / ky, kx, ky, (float)gdp.sx, (float)gdp.sy, hd ? (float)hb.k / hb.W : 0, hd ? (float)hb.k / hb.H : 0, (float)w->c[0], (float)w->c[1], (float)w->c[2], (float)w->c[3]};
+    float c[16] = {v->TopLeftX + w->s - w->o[0] / kx, v->TopLeftY + w->s - w->o[1] / ky, kx, ky, (float)gdp.sx, (float)gdp.sy, hd ? (float)hb.k / hb.W : 0, hd ? (float)hb.k / hb.H : 0, (float)w->c[0], (float)w->c[1], (float)w->c[2], (float)w->c[3], (float)rt.sk};
     GD_C(UpdateSubresource)(x, (ID3D11Resource*)gdp.cb, 0, NULL, c, 0, 0); GD_C(UpdateSubresource)(x, (ID3D11Resource*)gdp.mt, 0, NULL, gd_m, 640, 0);
     GD_C(OMSetRenderTargets)(x, 1, &rtv, NULL); GD_C(OMSetBlendState)(x, gdp.bl, bf, ~0u); GD_C(OMSetDepthStencilState)(x, gdp.dss, 0); GD_C(RSSetState)(x, gdp.rs); GD_C(RSSetViewports)(x, 1, v);
     GD_C(IASetInputLayout)(x, NULL); GD_C(IASetPrimitiveTopology)(x, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); GD_C(VSSetShader)(x, gdp.vs, NULL, 0); GD_C(PSSetShader)(x, hd ? gdp.pshd : gdp.ps, NULL, 0);

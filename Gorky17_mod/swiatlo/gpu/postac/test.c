@@ -12,7 +12,7 @@ static void rt_log(const char* f, ...) { va_list a; if (!getenv("LOG")) return; 
 static ID3D11Query* g_ts[7]; static int g_qon; static void mark(int i) { if (g_qon) ID3D11DeviceContext_End(rt.ctx, (ID3D11Asynchronous*)g_ts[i]); }
 #define PM_MARK(i) mark(i)
 #include <d3d11sdklayers.h>
-#include "postac.h"
+#include "character.h"
 #define CK(x) do { HRESULT h_ = (x); if (FAILED(h_)) { printf("BLAD linia %d: 0x%08lX\n", __LINE__, h_); exit(3); } } while (0)
 typedef struct { float x, y, z, rhw; DWORD c, s; float t[4]; } GV;
 static const char* SH =

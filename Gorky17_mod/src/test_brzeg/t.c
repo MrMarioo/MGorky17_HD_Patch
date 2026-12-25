@@ -1,8 +1,8 @@
 #include <windows.h>
 #include <stdio.h>
 #include <math.h>
-#include "../brzeg.h"
-#include "dane.h"
+#include "../edge.h"
+#include "data.h"
 typedef struct { float x, y, z, r; DWORD c, s; float u, v, u2, v2; } V;
 static int klip(float (*p)[3], int n, int ax, float lim, int wiecej) { float o[16][3]; int m = 0; for (int i = 0; i < n; i++) { float *a = p[i], *b = p[(i+1)%n]; float da = wiecej ? a[ax]/a[2] - lim : lim - a[ax]/a[2], db = wiecej ? b[ax]/b[2] - lim : lim - b[ax]/b[2];
     if (da >= 0) memcpy(o[m++], a, 12); if ((da >= 0) != (db >= 0)) { float fa = wiecej ? a[ax] - lim*a[2] : lim*a[2] - a[ax], fb = wiecej ? b[ax] - lim*b[2] : lim*b[2] - b[ax], t = fa/(fa-fb); for (int k = 0; k < 3; k++) o[m][k] = a[k] + (b[k]-a[k])*t; m++; } } memcpy(p, o, m*12); return m; }

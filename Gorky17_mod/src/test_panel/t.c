@@ -5,7 +5,7 @@
 #include <string.h>
 static void logf_(const char*f,...){va_list a;va_start(a,f);vprintf(f,a);va_end(a);puts("");}
 #define logf logf_
-#include "panel_kod.h"
+#include "panel_code.h"
 static BYTE big[0x200000];
 int main(int c,char**v){ FILE*f=fopen(v[1],"rb"); BYTE*x=(BYTE*)malloc(0x130000); DWORD pr; fread(x,1,0x130000,f);
  BYTE*m=(BYTE*)0x450000; if(big>m||big+sizeof big<m+0xE0000){printf("zly uklad %p\n",big);return 2;} VirtualProtect(big,sizeof big,PAGE_EXECUTE_READWRITE,&pr);

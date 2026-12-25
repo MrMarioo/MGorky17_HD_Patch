@@ -1,0 +1,5 @@
+# bash zbl2.sh SCRATCH "frame bone yaw pitch zoom;..." : close-ups of frames rendered by koniec.sh (before on top, after below) -> SCRATCH/zz.png
+SP=$1; cd ../_test_anim; export M=headnail; TO=../../textures/out_all/nails.png; TN=../headnail_meshy/head_tex.png
+c(){ node -e "const A=require('../../tools/anim_lib.js'),B=A.bfr('pliki/headnail.bfr'),q=A.load('../orig/headnail.msh')[0],P=A.poseG(q,B,$1),L=q.verts.map((v,i)=>[v,P[i]]).filter(([v])=>v.w[0][0]===$2).map(x=>x[1]);console.log([0,1,2].map(a=>(L.reduce((s,p)=>s+p[a],0)/L.length).toFixed(2)).join())"; }
+n=1; IFS=';' read -ra Q <<< "$2"; for q in "${Q[@]}"; do set -- $q; node ark.js $SP/z$n.png $TO $TN $1 $3 $4 $5,$(c $1 $2) & n=$((n+1)); done; wait
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing;\$r=New-Object Drawing.Bitmap 2080,2080;\$g=[Drawing.Graphics]::FromImage(\$r);1..8|%{\$i=[Drawing.Image]::FromFile('$SP/z'+\$_+'.png');\$n=\$_-1;\$g.DrawImage(\$i,(New-Object Drawing.Rectangle ((\$n%4)*520),([Math]::Floor(\$n/4)*1040),520,1040),0,0,520,1040,[Drawing.GraphicsUnit]::Pixel)};\$r.Save('$SP/zz.png')"

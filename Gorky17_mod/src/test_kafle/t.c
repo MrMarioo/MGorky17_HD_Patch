@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
-#include "../kafle.h"
+#include "../tiles.h"
 static int TT[][2] = {{2,1},{1,2},{2,2},{3,2},{1,3},{2,3},{3,3},{4,3},{0,4},{1,4},{2,4},{3,4},{0,5},{1,5},{2,5}};
 static const float X[] = {225,437,651,863,1076,1289}, Y[] = {5,156,307,457,608,758,908};
 static int W, H; static BYTE *I, *M; static long nv, npol;

@@ -16,7 +16,9 @@ static DWORD rt_K[640*480], rt_G[640*480]; static WORD rt_O[640*480];
 #ifndef RT_PROBE
 #define RT_PROBE(x) (x)
 #endif
-static struct { int on, w, h, nl, csx, csy, nc; float* dep; float C[16][4]; float M[9], T[3], S, za, zb, gz, ot, kd; int orto; float oz[2], mz[2], cienbl; RtLight L[RT_MAXL];
+static int rt_skala = 2;   // wanted light samples per game pixel in each direction
+// ska: the scale the buffers were made for, sk: the one in use
+static struct { int sk, ska; int on, w, h, nl, csx, csy, nc; float* dep; float C[16][4]; float M[9], T[3], S, za, zb, gz, ot, kd; int orto; float oz[2], mz[2], cienbl, podl; RtLight L[RT_MAXL]; float sc[RT_MAXL][3];
     ID3D11Device* dev; ID3D11DeviceContext* ctx; ID3D11ComputeShader *cs, *cs2, *cs3; ID3D11Buffer *ba, *bb, *st; ID3D11UnorderedAccessView *uba, *ubb, *ust; int pre; ID3D11Buffer* cb;
     ID3D11Texture2D *bg, *out, *stage; ID3D11ShaderResourceView *sout; int gpu, gen; D3D_FEATURE_LEVEL fl; ID3D11ShaderResourceView *sbg, *sdep, *sgn; ID3D11UnorderedAccessView* uout; unsigned frame;
     float* mv; DWORD* mi; int nv, ni, mesh; ID3D11Buffer *vb, *ib, *fcb; ID3D11VertexShader* vs; ID3D11PixelShader* ps; ID3D11InputLayout* il;
@@ -46,6 +48,7 @@ static float rt_exp(float x) { float t = 1 + x / 256; if (t < 0) return 0; for (
 static float rt_model(int l, const float* s) {
     const RtLight* L = &rt.L[l]; float d[3], D2 = 0; for (int i = 0; i < 3; i++) { d[i] = L->p[i] - s[i]; D2 += d[i] * d[i]; } float q = D2 / (L->r * L->r); if (q >= 1) return 0;
     float k = 1; if ((L->d[0] || L->d[1] || L->d[2]) && L->c0 > 0) { k = 0; for (int h = -1; h <= 1; h++) { float z = d[2] - h * .6f * s[3], D = rt_sqrt(d[0]*d[0] + d[1]*d[1] + z*z) + 1e-3f, cs = -(L->d[0]*d[0] + L->d[1]*d[1] + L->d[2]*z) / D, t = (cs - L->c0) / (L->c1 - L->c0); if (t < 0) t = 0; if (t > 1) t = 1; k += t * t * (3 - 2 * t) / 3; } }
+    if (rt.sc[l][0] || rt.sc[l][1]) { float t = (rt.sc[l][0] * s[0] + rt.sc[l][1] * s[1] - rt.sc[l][2]) / (.6f * s[3] + 1e-3f) + .5f; if (t <= 0) return 0; if (t < 1) k *= t; }
     float M = 0.57f * L->m * (1 - q) * (1 - q) / (1 + q / (0.33f * 0.33f)) * k; if (M < 0.004f) return 0;
     float v = rt_vis(l, s); if (L->cien > 0) v = 1 - (1 - v) * L->cien; float g = 1 - q; if (g < .05f) g = .05f;
     float w = .95f * (1 - rt_exp(-M)) / ((L->m > 8 ? 1.f : L->m / 8.f) * .9f * g); return (w < 1 ? w : 1) * v; }
@@ -59,8 +62,9 @@ static void rt_mesh_add(const BYTE* v, int stride, DWORD n, const WORD* ix, DWOR
 static float rt_flP[3], rt_flK, rt_flM, rt_flR;
 static float RT_FLC[3];
 #define RT_OG 3
-typedef struct { float P[3], K, M, R, C[3]; } RtDyn; static RtDyn rt_og[RT_OG];
-static RtDyn rt_dyn(int i) { if (i) return rt_og[i - 1]; RtDyn d; memcpy(d.P, rt_flP, 12); d.K = rt_flK; d.M = rt_flM; d.R = rt_flR; memcpy(d.C, RT_FLC, 12); return d; }
+#define RT_OWN 8   // actors burning in one fire
+typedef struct { float P[3], K, M, R, C[3]; const void* own[RT_OWN]; } RtDyn; static RtDyn rt_og[RT_OG];
+static RtDyn rt_dyn(int i) { if (i) return rt_og[i - 1]; RtDyn d = {0}; memcpy(d.P, rt_flP, 12); d.K = rt_flK; d.M = rt_flM; d.R = rt_flR; memcpy(d.C, RT_FLC, 12); return d; }
 static int rt_ndyn(void) { int n = rt_flK > 0.02f; for (int i = 0; i < RT_OG; i++) if (rt_og[i].K > 0.02f) n = i + 2; return rt.nl + n <= RT_MAXL ? n : 0; }
 static void rt_mesh_init(void) {
     HRESULT hr; rt.mv = (float*)malloc(RT_MV * 16); rt.mi = (DWORD*)malloc(RT_MI * 4); if (!rt.mv || !rt.mi) return;
@@ -172,12 +176,21 @@ static int rt_device(void) {
     if (FAILED(hr)) { rt_fail("D3D11CreateDevice", hr); return 0; }
     return 1;
 }
+// Buffers of the light picture, rt.ska samples per game pixel in each direction.
+static HRESULT rt_lit(void) {
+    HRESULT hr; UINT W = 640 * rt.ska, H = 480 * rt.ska; D3D11_TEXTURE2D_DESC d = {0}; d.Width = W; d.Height = H; d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R32G32B32A32_UINT; d.SampleDesc.Count = 1; d.BindFlags = D3D11_BIND_UNORDERED_ACCESS | (rt.gpu ? D3D11_BIND_SHADER_RESOURCE : 0);
+    D3D11_BUFFER_DESC b = {0}; b.ByteWidth = W * H * 16; b.Usage = D3D11_USAGE_DEFAULT; b.BindFlags = D3D11_BIND_UNORDERED_ACCESS; b.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED; b.StructureByteStride = 16;
+    D3D11_UNORDERED_ACCESS_VIEW_DESC u = {0}; u.Format = DXGI_FORMAT_UNKNOWN; u.ViewDimension = D3D11_UAV_DIMENSION_BUFFER; u.Buffer.NumElements = W * H;
+    if (SUCCEEDED(hr = ID3D11Device_CreateTexture2D(rt.dev, &d, NULL, &rt.out)) && SUCCEEDED(hr = ID3D11Device_CreateUnorderedAccessView(rt.dev, (ID3D11Resource*)rt.out, NULL, &rt.uout)) && (!rt.gpu || SUCCEEDED(hr = ID3D11Device_CreateShaderResourceView(rt.dev, (ID3D11Resource*)rt.out, NULL, &rt.sout)))
+        && SUCCEEDED(hr = ID3D11Device_CreateBuffer(rt.dev, &b, NULL, &rt.ba)) && SUCCEEDED(hr = ID3D11Device_CreateBuffer(rt.dev, &b, NULL, &rt.bb)) && SUCCEEDED(hr = ID3D11Device_CreateUnorderedAccessView(rt.dev, (ID3D11Resource*)rt.ba, &u, &rt.uba)) && SUCCEEDED(hr = ID3D11Device_CreateUnorderedAccessView(rt.dev, (ID3D11Resource*)rt.bb, &u, &rt.ubb))) return S_OK;
+    RT_REL(ID3D11UnorderedAccessView, rt.uba); RT_REL(ID3D11UnorderedAccessView, rt.ubb); RT_REL(ID3D11Buffer, rt.ba); RT_REL(ID3D11Buffer, rt.bb); RT_REL(ID3D11ShaderResourceView, rt.sout); RT_REL(ID3D11UnorderedAccessView, rt.uout); RT_REL(ID3D11Texture2D, rt.out); return hr;
+}
 static int rt_init(const char* file) {
     FILE* f = fopen(file, "rb"); if (!f) { rt_log("SWIATLO: brak pliku %s", file); return 0; }
-    char mg[4]; unsigned ver, w, h; rt.gz = -152; rt.ot = 1; rt.kd = 1; rt.orto = 0; rt.oz[0] = -1; rt.oz[1] = 0; rt.cienbl = 0; float hd[15]; int cs[2];
-    if (fread(mg,1,4,f)!=4 || memcmp(mg,"G17L",4) || fread(&ver,4,1,f)!=1 || (ver<1 || ver>6) || fread(&w,4,1,f)!=1 || fread(&h,4,1,f)!=1 || w>4096 || h>4096 || fread(hd,4,15,f)!=15 || fread(cs,4,2,f)!=2 || (ver>=2 && fread(&rt.gz,4,1,f)!=1) || (ver>=3 && fread(&rt.ot,4,1,f)!=1) || (ver>=4 && fread(&rt.kd,4,1,f)!=1) || (ver>=5 && (fread(&rt.orto,4,1,f)!=1 || fread(rt.oz,4,2,f)!=2)) || (ver>=6 && fread(&rt.cienbl,4,1,f)!=1)) { fclose(f); rt_log("SWIATLO: zly plik %s", file); return 0; }
+    char mg[4]; unsigned ver, w, h; rt.gz = -152; rt.ot = 1; rt.kd = 1; rt.orto = 0; rt.oz[0] = -1; rt.oz[1] = 0; rt.cienbl = 0; rt.podl = 1; memset(rt.sc, 0, sizeof rt.sc); float hd[15]; int cs[2];
+    if (fread(mg,1,4,f)!=4 || memcmp(mg,"G17L",4) || fread(&ver,4,1,f)!=1 || (ver<1 || ver>8) || fread(&w,4,1,f)!=1 || fread(&h,4,1,f)!=1 || w>4096 || h>4096 || fread(hd,4,15,f)!=15 || fread(cs,4,2,f)!=2 || (ver>=2 && fread(&rt.gz,4,1,f)!=1) || (ver>=3 && fread(&rt.ot,4,1,f)!=1) || (ver>=4 && fread(&rt.kd,4,1,f)!=1) || (ver>=5 && (fread(&rt.orto,4,1,f)!=1 || fread(rt.oz,4,2,f)!=2)) || (ver>=6 && fread(&rt.cienbl,4,1,f)!=1)) { fclose(f); rt_log("SWIATLO: zly plik %s", file); return 0; }
     float* dep = (float*)malloc(w*h*4); BYTE* gn = (BYTE*)malloc(w*h); unsigned nl = 0;
-    int ok = dep && gn && fread(dep,4,w*h,f)==w*h && fread(gn,1,w*h,f)==w*h && fread(&nl,4,1,f)==1 && nl<=RT_MAXL && fread(rt.L,sizeof(RtLight),nl,f)==nl; fclose(f);
+    int ok = dep && gn && fread(dep,4,w*h,f)==w*h && fread(gn,1,w*h,f)==w*h && fread(&nl,4,1,f)==1 && nl<=RT_MAXL && fread(rt.L,sizeof(RtLight),nl,f)==nl && (ver<7 || fread(rt.sc,12,nl,f)==nl) && (ver<8 || fread(&rt.podl,4,1,f)==1); fclose(f);
     if (!ok) { free(dep); free(gn); rt_log("SWIATLO: uciety plik %s", file); return 0; }
     rt.w=w; rt.h=h; rt.nl=nl; memcpy(rt.M,hd,36); memcpy(rt.T,hd+9,12); rt.S=hd[12]; rt.za=hd[13]; rt.zb=hd[14]; rt.csx=cs[0]; rt.csy=cs[1];
     HRESULT hr; if (!rt_device()) { free(dep); free(gn); return 0; }
@@ -190,22 +203,17 @@ static int rt_init(const char* file) {
     rt.dep = dep; free(gn);
     if (rt.on) rt.sbg = rt_tex(DXGI_FORMAT_R16_UINT, 640, 480, NULL, 0, &rt.bg);
     if (rt.on) { D3D11_TEXTURE2D_DESC d = {0}; d.Width = 640; d.Height = 480; d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R32G32B32A32_UINT; d.SampleDesc.Count = 1; d.BindFlags = D3D11_BIND_UNORDERED_ACCESS | (rt.gpu ? D3D11_BIND_SHADER_RESOURCE : 0);
-        if (FAILED(hr = ID3D11Device_CreateTexture2D(rt.dev, &d, NULL, &rt.out))) rt_fail("wyjscie", hr);
-        else if (FAILED(hr = ID3D11Device_CreateUnorderedAccessView(rt.dev, (ID3D11Resource*)rt.out, NULL, &rt.uout))) rt_fail("widok wyjscia", hr);
-        else if (rt.gpu && FAILED(hr = ID3D11Device_CreateShaderResourceView(rt.dev, (ID3D11Resource*)rt.out, NULL, &rt.sout))) rt_fail("widok odczytu", hr);
+        rt.ska = rt.gpu && rt_skala > 1 ? 2 : 1; hr = rt_lit(); if (FAILED(hr) && rt.ska > 1) { rt_log("SWIATLO: brak pamieci na swiatlo 1280x960 (0x%08lX), licze 640x480", hr); rt.ska = 1; hr = rt_lit(); }
+        if (FAILED(hr)) rt_fail("bufory swiatla", hr); rt.sk = rt.ska;
         d.BindFlags = 0; d.Usage = D3D11_USAGE_STAGING; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         if (rt.on && !rt.gpu && FAILED(hr = ID3D11Device_CreateTexture2D(rt.dev, &d, NULL, &rt.stage))) rt_fail("odczyt", hr); }
-    if (rt.on) { D3D11_BUFFER_DESC b = {0}; b.ByteWidth = 640*480*16; b.Usage = D3D11_USAGE_DEFAULT; b.BindFlags = D3D11_BIND_UNORDERED_ACCESS; b.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED; b.StructureByteStride = 16;
-        D3D11_UNORDERED_ACCESS_VIEW_DESC u = {0}; u.Format = DXGI_FORMAT_UNKNOWN; u.ViewDimension = D3D11_UAV_DIMENSION_BUFFER; u.Buffer.NumElements = 640*480;
-        if (FAILED(hr = ID3D11Device_CreateComputeShader(rt.dev, g_rt_cs2, sizeof g_rt_cs2, NULL, &rt.cs2))) rt_fail("shader 2", hr);
-        else if (FAILED(hr = ID3D11Device_CreateBuffer(rt.dev, &b, NULL, &rt.ba)) || FAILED(hr = ID3D11Device_CreateBuffer(rt.dev, &b, NULL, &rt.bb))) rt_fail("bufory rozmycia", hr);
-        else if (FAILED(hr = ID3D11Device_CreateUnorderedAccessView(rt.dev, (ID3D11Resource*)rt.ba, &u, &rt.uba)) || FAILED(hr = ID3D11Device_CreateUnorderedAccessView(rt.dev, (ID3D11Resource*)rt.bb, &u, &rt.ubb))) rt_fail("widoki rozmycia", hr); }
+    if (rt.on && FAILED(hr = ID3D11Device_CreateComputeShader(rt.dev, g_rt_cs2, sizeof g_rt_cs2, NULL, &rt.cs2))) rt_fail("shader 2", hr);
     if (rt.on) {
-        D3D11_BUFFER_DESC b = {0}; b.ByteWidth = w * h * (nl + 4) * 4; b.Usage = D3D11_USAGE_DEFAULT; b.BindFlags = D3D11_BIND_UNORDERED_ACCESS; b.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED; b.StructureByteStride = 4;
-        D3D11_UNORDERED_ACCESS_VIEW_DESC u = {0}; u.Format = DXGI_FORMAT_UNKNOWN; u.ViewDimension = D3D11_UAV_DIMENSION_BUFFER; u.Buffer.NumElements = w * h * (nl + 4);
-        if (FAILED(hr = ID3D11Device_CreateComputeShader(rt.dev, g_rt_cs3, sizeof g_rt_cs3, NULL, &rt.cs3)) || FAILED(hr = ID3D11Device_CreateBuffer(rt.dev, &b, NULL, &rt.st)) || FAILED(hr = ID3D11Device_CreateUnorderedAccessView(rt.dev, (ID3D11Resource*)rt.st, &u, &rt.ust))) { rt_log("SWIATLO: bez pamieci stalych czesci (0x%08lX), liczone co klatke", hr); RT_REL(ID3D11UnorderedAccessView, rt.ust); RT_REL(ID3D11Buffer, rt.st); } }
+        D3D11_BUFFER_DESC b = {0}; b.ByteWidth = w * h * (nl + 9) * 4; b.Usage = D3D11_USAGE_DEFAULT; b.BindFlags = D3D11_BIND_UNORDERED_ACCESS; b.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED; b.StructureByteStride = 4;
+        D3D11_UNORDERED_ACCESS_VIEW_DESC u = {0}; u.Format = DXGI_FORMAT_UNKNOWN; u.ViewDimension = D3D11_UAV_DIMENSION_BUFFER; u.Buffer.NumElements = w * h * (nl + 9);
+        if (FAILED(hr = ID3D11Device_CreateComputeShader(rt.dev, g_rt_cs3, sizeof g_rt_cs3, NULL, &rt.cs3)) || FAILED(hr = ID3D11Device_CreateBuffer(rt.dev, &b, NULL, &rt.st)) || FAILED(hr = ID3D11Device_CreateUnorderedAccessView(rt.dev, (ID3D11Resource*)rt.st, &u, &rt.ust))) { rt_log("SWIATLO: bez pamieci stalych czesci (0x%08lX), liczone co klatke", hr); RT_REL(ID3D11UnorderedAccessView, rt.ust); RT_REL(ID3D11Buffer, rt.st); rt.sk = 1; } }
     if (rt.on) rt_mesh_init();
-    if (rt.on) rt_log("SWIATLO: wczytane %s, %ux%u, swiatel %u, poziom D3D %x", file, w, h, nl, rt.fl);
+    if (rt.on) { MEMORYSTATUSEX ms; ms.dwLength = sizeof ms; GlobalMemoryStatusEx(&ms); rt_log("SWIATLO: wczytane %s, %ux%u, swiatel %u, poziom D3D %x, swiatlo %dx%d, wolna przestrzen adresowa %u MB", file, w, h, nl, rt.fl, 640 * rt.sk, 480 * rt.sk, (unsigned)(ms.ullAvailVirtual >> 20)); }
     return rt.on;
 }
 // Set for a frame in which the character renderer has its own shadow maps ready: binds them for rt_csc, the light shader that reads them.
@@ -215,17 +223,18 @@ static int rt_light(const WORD* buf, int pitch, int sx, int sy) {
     for (int k = 0; k < 3; k++) { c.m0[k]=rt.M[k]; c.m1[k]=rt.M[3+k]; c.m2[k]=rt.M[6+k]; c.i0[k]=I[k]; c.i1[k]=I[3+k]; c.i2[k]=I[6+k]; }
     c.m0[3]=rt.T[0]; c.m1[3]=rt.T[1]; c.m2[3]=rt.T[2]; c.prm[0]=rt.S; c.prm[1]=rt.za; c.prm[2]=rt.zb; c.prm[3]=(float)(rt.frame++ % 64);
     c.scr[0]=sx; c.scr[1]=sy; c.scr[2]=rt.csx; c.scr[3]=rt.csy; c.dim[0]=rt.w; c.dim[1]=rt.h; c.dim[2]=rt.nl + rt_ndyn(); c.dim[3]=!rt_zok() ? 0 : rt.mesh ? -1 - rt.nc : rt.nc; memcpy(c.Cs, rt.C, sizeof c.Cs);
-    for (int l = 0; l < RT_MAXL; l++) c.Lk[l][0] = (l < rt.nl && rt.L[l].cien > 0) ? rt.L[l].cien : 1;
+    for (int l = 0; l < RT_MAXL; l++) { c.Lk[l][0] = (l < rt.nl && rt.L[l].cien > 0) ? rt.L[l].cien : 1; if (l < rt.nl) memcpy(c.Lk[l] + 1, rt.sc[l], 12); }
     for (int l = 0; l < rt.nl; l++) { RtLight* L = &rt.L[l];
         memcpy(c.Lp[l], L->p, 12); c.Lp[l][3] = L->r; for (int k = 0; k < 3; k++) c.Lc[l][k] = L->c[k]*L->m; c.Lc[l][3] = L->s;
         memcpy(c.Ld[l], L->d, 12); c.Ld[l][3] = (L->d[0]||L->d[1]||L->d[2]) ? L->c0 : 0; c.Lx[l][0] = L->c1; c.Lx[l][1] = L->g; }
-    c.Lx[0][2] = rt.gz; c.Lx[0][3] = rt.ot;
+    c.Lx[0][2] = rt.gz; c.Lx[0][3] = rt.ot; c.Lx[1][2] = rt.podl;
     for (int l = rt.nl; l < c.dim[2]; l++) { RtDyn dy = rt_dyn(l - rt.nl); memcpy(c.Lp[l], dy.P, 12); c.Lp[l][3] = dy.K > 0.02f ? dy.R : 0; for (int k = 0; k < 3; k++) c.Lc[l][k] = dy.C[k] * 32 * dy.K * dy.M; c.Lc[l][3] = 3; c.Lx[l][1] = 0; }
-    c.Pq[2] = rt.nl; c.Oz[0] = (float)rt.orto; c.Oz[1] = rt.oz[0]; c.Oz[2] = rt.oz[1]; c.Oz[3] = rt.cienbl;
+    c.Pq[2] = rt.nl; c.Pq[3] = rt.sk; c.Oz[0] = (float)rt.orto; c.Oz[1] = rt.oz[0]; c.Oz[2] = rt.oz[1]; c.Oz[3] = rt.cienbl;
     if (rt.ust && !rt.pre) {
         ID3D11UnorderedAccessView* u4[4] = {NULL, NULL, NULL, rt.ust}; ID3D11DeviceContext_CSSetShader(rt.ctx, rt.cs3, NULL, 0); ID3D11DeviceContext_CSSetConstantBuffers(rt.ctx, 0, 1, &rt.cb);
-        ID3D11ShaderResourceView* sv2[2] = {rt.sbg, rt.sdep}; ID3D11DeviceContext_CSSetShaderResources(rt.ctx, 0, 2, sv2); ID3D11DeviceContext_CSSetUnorderedAccessViews(rt.ctx, 0, 4, u4, NULL);
-        for (int l = 0; l <= rt.nl + 1; l++) { c.Pq[0] = l; c.Pq[1] = 0; ID3D11DeviceContext_UpdateSubresource(rt.ctx, (ID3D11Resource*)rt.cb, 0, NULL, &c, 0, 0); ID3D11DeviceContext_Dispatch(rt.ctx, (rt.w + 7) / 8, (rt.h + 7) / 8, 1); ID3D11DeviceContext_Flush(rt.ctx); }
+        ID3D11ShaderResourceView* sv2[3] = {rt.sbg, rt.sdep, rt.sgn}; ID3D11DeviceContext_CSSetShaderResources(rt.ctx, 0, 3, sv2); ID3D11DeviceContext_CSSetUnorderedAccessViews(rt.ctx, 0, 4, u4, NULL);
+        // pass 0 computes, passes 2 and 3 smooth the lamps and the AO; at 640x480 the blur of every frame does that
+        for (int q = 0; q < rt.nl + 3 + (rt.ska > 1 ? 1 + 2 * (rt.nl + 1) : 0); q++) { int l = q < rt.nl + 2 ? q : q + 2, e = q - rt.nl - 4; if (e >= 0) l = e / 2; c.Pq[0] = l; c.Pq[1] = e < 0 ? 0 : 2 + (e & 1); ID3D11DeviceContext_UpdateSubresource(rt.ctx, (ID3D11Resource*)rt.cb, 0, NULL, &c, 0, 0); ID3D11DeviceContext_Dispatch(rt.ctx, (rt.w + 7) / 8, (rt.h + 7) / 8, 1); ID3D11DeviceContext_Flush(rt.ctx); }
         rt.pre = 1; rt_log("SWIATLO: stale cienie tla i AO policzone raz (%d lamp, %dx%d)", rt.nl, rt.w, rt.h); }
     c.Pq[0] = -1; c.Pq[1] = rt.pre ? 1 : 0;
     ID3D11DeviceContext_UpdateSubresource(rt.ctx, (ID3D11Resource*)rt.cb, 0, NULL, &c, 0, 0);
@@ -234,8 +243,8 @@ static int rt_light(const WORD* buf, int pitch, int sx, int sy) {
     ID3D11DeviceContext_CSSetShader(rt.ctx, rt_cien ? rt_csc : rt.cs, NULL, 0); ID3D11DeviceContext_CSSetConstantBuffers(rt.ctx, 0, 1, &rt.cb);
     ID3D11ShaderResourceView* sv[4] = {rt.sbg, rt.sdep, rt.sgn, rt.ssm}; ID3D11DeviceContext_CSSetShaderResources(rt.ctx, 0, 4, sv); if (rt_cien) rt_cien(rt.ctx);
     ID3D11UnorderedAccessView* uv[4] = {rt.uout, rt.uba, rt.ubb, rt.ust}; ID3D11DeviceContext_CSSetUnorderedAccessViews(rt.ctx, 0, 4, uv, NULL);
-    ID3D11DeviceContext_Dispatch(rt.ctx, 80, 60, 1);
-    ID3D11DeviceContext_CSSetShader(rt.ctx, rt.cs2, NULL, 0); ID3D11DeviceContext_Dispatch(rt.ctx, 80, 60, 1);
+    ID3D11DeviceContext_Dispatch(rt.ctx, 80 * rt.sk, 60 * rt.sk, 1);
+    ID3D11DeviceContext_CSSetShader(rt.ctx, rt.cs2, NULL, 0); ID3D11DeviceContext_Dispatch(rt.ctx, 80 * rt.sk, 60 * rt.sk, 1);
     if (rt_cien) { ID3D11ShaderResourceView* z[3] = {0}; ID3D11SamplerState* q = NULL; ID3D11DeviceContext_CSSetShaderResources(rt.ctx, 3, 3, z); ID3D11DeviceContext_CSSetSamplers(rt.ctx, 0, 1, &q); }
     rt.nv = rt.ni = rt_ncz = 0; return cale;
 }

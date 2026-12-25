@@ -32,7 +32,7 @@ Texture2D<float> Gn  : register(t2);
 #define KA_T t4
 #define KL_T t5
 #define KS_S s0
-#include "../cien.hlsl"
+#include "../shadow.hlsl"
 #define CIEN_SRC 0.6
 #define CIEN_MOC 1.35
 #else
