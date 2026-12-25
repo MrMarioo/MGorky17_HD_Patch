@@ -1,6 +1,6 @@
 param([string[]]$Names = @('haund','sfinks'), [string]$SdDir = (Join-Path $PSScriptRoot 'out'))
 Add-Type -AssemblyName System.Drawing
-$P = 'C:\Users\Mario\Documents\Gorky17_postacie'
+$P = "$PSScriptRoot\postacie"
 $dst = "$P\postacie_hd\SD_512"; New-Item -ItemType Directory -Force $dst, "$PSScriptRoot\porownanie" | Out-Null
 if (-not (Test-Path "$dst\owicz.png")) { Copy-Item "$P\postacie_hd\US_512\*.png" $dst }
 

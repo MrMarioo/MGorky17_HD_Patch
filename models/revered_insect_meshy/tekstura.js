@@ -1,0 +1,7 @@
+// node tekstura.js in.png out.png [BLUE] : (BLUE scales the blue of red surfaces) turns the olive skin towards the green of the original texture and deepens the shadows; no pixel gets brighter
+const fs=require('fs'),SL=require('../../tools/spr_lib.js'),src=fs.readFileSync('../../tools/g17tex.js','utf8'),readPng=new Function('require',src.slice(0,src.indexOf('// ---------- commands')).replace("'use strict';",'')+';return readPng;')(require);
+const[i,o,BL='1']=process.argv.slice(2),m=readPng(i),{w,h}=m,d=Buffer.from(m.rgb),R=5,G=[.79,1.16,.66],K=.75,sm=(a,c,x)=>{x=Math.max(0,Math.min(1,(x-a)/(c-a)));return x*x*(3-2*x);};
+// box blur of the source gives a mask without speckles
+const box=(s,dx,dy)=>{const t=new Float32Array(w*h*3);for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let c=0;c<3;c++){let a=0;for(let q=-R;q<=R;q++)a+=s[(Math.max(0,Math.min(h-1,y+q*dy))*w+Math.max(0,Math.min(w-1,x+q*dx)))*3+c];t[(y*w+x)*3+c]=a/(2*R+1);}return t;},b=box(box(d,1,0),0,1);let n=0;
+for(let p=0;p<w*h;p++){const[r,g,u]=[b[p*3],b[p*3+1],b[p*3+2]],f=K*sm(.89,.96,g/Math.max(1,r))*sm(.28,.45,1-u/Math.max(1,g)),q=[d[p*3],d[p*3+1],d[p*3+2]],l=.3*q[0]+.59*q[1]+.11*q[2],dk=(1-.32*(1-sm(30,85,l)))*(1-.06*f);if(f>.5)n++;q[2]*=1-(1-BL)*sm(1.15,1.4,r/Math.max(1,g));for(let c=0;c<3;c++)d[p*3+c]=Math.round(Math.min(255,(q[c]+f*(l*G[c]-q[c]))*dk));}
+console.log('skora',(n/w/h*100).toFixed(0)+'%');fs.writeFileSync(o,SL.png({w,h,rgb:d,a:Buffer.alloc(w*h,255)}));

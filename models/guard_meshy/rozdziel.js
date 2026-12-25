@@ -1,5 +1,5 @@
 // Splits the original into body and sword (loose pieces on bone 18), sword laid along X for the reference sheet
-const fs=require('fs'),{readChunks,parseObject}=require('../../Gorky17_mod/tools/msh_smooth.js');
+const fs=require('fs'),{readChunks,parseObject}=require('../../tools/msh_smooth.js');
 const c=readChunks(fs.readFileSync('../orig/guard.msh')),i=c.findIndex(x=>x.type===4),o=parseObject(c[i].raw,c[i+1].raw,c[i+2].raw,c[i+3].raw);
 const id=o.verts.map(v=>v.p.map(x=>x.toFixed(3)).join()),P={},root=a=>P[a]===undefined||P[a]===a?a:(P[a]=root(P[a]));
 for(const f of o.faces){const a=root(id[f[0]]);P[a]=a;for(const k of f)P[root(id[k])]=a;}

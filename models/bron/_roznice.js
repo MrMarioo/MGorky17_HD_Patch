@@ -1,6 +1,6 @@
 const fs=require('fs');const rd=f=>{const d=fs.readFileSync(f),n=d.readUInt32LE(0),m=new Map();for(let i=0;i<n;i++){const o=32+i*128,nm=d.subarray(o+16,o+128).toString('latin1').replace(/\0.*$/s,'').toLowerCase(),a=d.readUInt32LE(o);m.set(nm,d.subarray(a,a+d.readUInt32LE(o+4)));}return m;};
-const A=rd('warianty/other_US_2K_modele_przed_bronie.dat'),B=rd('warianty/other_US_2K_modele.dat');const z=[...B].filter(([k,v])=>!A.has(k)||!A.get(k).equals(v)).map(x=>x[0]);
-const L=fs.readFileSync('modele/bron/lista.txt','utf8').trim().split(/\r?\n/).map(l=>l.trim().split(/\s+/)),W=new Set(L.flatMap(([g,m,t])=>[`gfx_3d\\${m}.msh`,`gfx_3d\\textures\\${t}.3df`.toLowerCase()]));
+const A=rd('packs/other_US_2K_modele_przed_bronie.dat'),B=rd('packs/other_US_2K_modele.dat');const z=[...B].filter(([k,v])=>!A.has(k)||!A.get(k).equals(v)).map(x=>x[0]);
+const L=fs.readFileSync('models/bron/lista.txt','utf8').trim().split(/\r?\n/).map(l=>l.trim().split(/\s+/)),W=new Set(L.flatMap(([g,m,t])=>[`gfx_3d\\${m}.msh`,`gfx_3d\\textures\\${t}.3df`.toLowerCase()]));
 console.log('plikow',A.size,B.size,'zmienione',z.length,'oczekiwane',W.size,'nadmiarowe',z.filter(k=>!W.has(k)),'brakujace',[...W].filter(k=>!z.includes(k)));
-console.log('modele zgodne',L.filter(([g,m])=>B.get(`gfx_3d\\${m}.msh`).equals(fs.readFileSync(`modele/bron/nowe/${m}.msh`))).length);
-fs.mkdirSync('modele/bron/zpaczki',{recursive:true});for(const[g,m,t]of L){fs.writeFileSync(`modele/bron/zpaczki/${m}.msh`,B.get(`gfx_3d\\${m}.msh`));fs.writeFileSync(`modele/bron/zpaczki/${t}.3df`,B.get(`gfx_3d\\textures\\${t}.3df`.toLowerCase()));}
+console.log('modele zgodne',L.filter(([g,m])=>B.get(`gfx_3d\\${m}.msh`).equals(fs.readFileSync(`models/bron/nowe/${m}.msh`))).length);
+fs.mkdirSync('models/bron/zpaczki',{recursive:true});for(const[g,m,t]of L){fs.writeFileSync(`models/bron/zpaczki/${m}.msh`,B.get(`gfx_3d\\${m}.msh`));fs.writeFileSync(`models/bron/zpaczki/${t}.3df`,B.get(`gfx_3d\\textures\\${t}.3df`.toLowerCase()));}

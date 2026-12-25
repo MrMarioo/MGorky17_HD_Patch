@@ -1,0 +1,75 @@
+// node zestaw.js out.png YAW PITCH "mount,pilot,gunner;..." [CELL [x,y,z,HALF]] : the three models of the boss posed together, original row above the new one; frame 0 = rest pose, NEW=1 draws only the new row
+const fs = require('fs'), A = require('../../tools/anim_lib.js'), SL = require('../../tools/spr_lib.js'),
+      s = fs.readFileSync('../../tools/g17tex.js', 'utf8');
+const readPng = new Function('require',
+    s.slice(0, s.indexOf('// ---------- commands')).replace("'use strict';", '') + ';return readPng;')(require);
+const [out, yaw, pitch, fr, cell = '640', box] = process.argv.slice(2), C = +cell,
+                                          K = fr.split(';').map(x => x.split(',').map(Number)), y = +yaw, e = +pitch;
+const N = [ 'smokerider', 'smokepilot', 'smokestrzelec' ], TX = [
+    [ 'smoke_rider_pilots_2', 'sriders2' ], [ 'smoke_rider_pilots_2' ], [ 'smoke_rider_pilots', 'smoke_rider_pilots' ]
+];
+const FW = [ Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e) ], R = [ Math.cos(y), 0, -Math.sin(y) ],
+      U = [ FW[1] * R[2] - FW[2] * R[1], FW[2] * R[0] - FW[0] * R[2], FW[0] * R[1] - FW[1] * R[0] ],
+      dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const bfr = N.map(n => A.bfr('../_test_anim/pliki/' + n + '.bfr')), cache = {}, tex = f => cache[f] ??= readPng(f);
+const rows = [ [ '../orig/', '.msh', '../../textures/out_all/' ], [ '_z_', '_cap.msh', 'tex_' ] ].slice(
+          process.env.NEW ? 1 : 0),
+      M = rows.map(
+          ([ a, b, t ]) => N.map((n, i) => A.load(a + n + b).map((o, k) => ({o, i, t : tex(t + TX[i][k] + '.png')}))));
+const W = C * K.length, H = C * rows.length, px = Buffer.alloc(W * H * 3, 50), SS = 2, c = C * SS;
+rows.forEach((_, ro) => K.forEach((fk, ci) => {
+    const all =
+        M[ro].flat().map(q => ({...q, V : fk[q.i] ? A.poseG(q.o, bfr[q.i], fk[q.i]) : q.o.verts.map(v => v.p)}));
+    const ref = M[0].flat().flatMap(q => fk[q.i] ? A.poseG(q.o, bfr[q.i], fk[q.i]) : q.o.verts.map(v => v.p)),
+          X = ref.map(p => dt(p, R)), Y = ref.map(p => dt(p, U)),
+          lim = a => [a.reduce((p, q) => Math.min(p, q)), a.reduce((p, q) => Math.max(p, q))];
+    let [x0, x1] = lim(X), [ y0, y1 ] = lim(Y), z = c * .9 / Math.max(x1 - x0, y1 - y0), cx = (x0 + x1) / 2,
+             cy = (y0 + y1) / 2;
+    if (box) {
+        const b = box.split(',').map(Number);
+        z = c / 2 / b[3];
+        cx = dt(b, R);
+        cy = dt(b, U);
+    }
+    const zb = new Float32Array(c * c).fill(-1e9), im = new Float32Array(c * c * 3).fill(50);
+    for (const {o, V, t} of all) {
+        const P = V.map(p => [c / 2 + (dt(p, R) - cx) * z, c / 2 - (dt(p, U) - cy) * z, dt(p, FW)]);
+        for (const f of o.faces) {
+            const [a, d, g] = f.map(i => P[i]), u = f.map(i => o.verts[i].uv),
+                         D = (d[1] - g[1]) * (a[0] - g[0]) + (g[0] - d[0]) * (a[1] - g[1]);
+            if (Math.abs(D) < 1e-9)
+                continue;
+            const w = f.map(i => V[i]), p1 = w[1].map((x, i) => x - w[0][i]), p2 = w[2].map((x, i) => x - w[0][i]),
+                  n = [ p1[1] * p2[2] - p1[2] * p2[1], p1[2] * p2[0] - p1[0] * p2[2], p1[0] * p2[1] - p1[1] * p2[0] ],
+                  h = .5 + .6 * Math.abs(dt(n, FW) * .8 + n[1] * .5) / (Math.hypot(...n) || 1);
+            for (let yy = Math.max(0, Math.floor(Math.min(a[1], d[1], g[1])));
+                 yy <= Math.min(c - 1, Math.max(a[1], d[1], g[1])); yy++)
+                for (let xx = Math.max(0, Math.floor(Math.min(a[0], d[0], g[0])));
+                     xx <= Math.min(c - 1, Math.max(a[0], d[0], g[0])); xx++) {
+                    const r = ((d[1] - g[1]) * (xx - g[0]) + (g[0] - d[0]) * (yy - g[1])) / D,
+                          v = ((g[1] - a[1]) * (xx - g[0]) + (a[0] - g[0]) * (yy - g[1])) / D, q = 1 - r - v;
+                    if (r < 0 || v < 0 || q < 0)
+                        continue;
+                    const Z = r * a[2] + v * d[2] + q * g[2], k = yy * c + xx;
+                    if (Z <= zb[k])
+                        continue;
+                    zb[k] = Z;
+                    const m = x => x - Math.floor(x),
+                          i = (Math.floor(m(r * u[0][1] + v * u[1][1] + q * u[2][1]) * t.h) * t.w +
+                                  Math.floor(m(r * u[0][0] + v * u[1][0] + q * u[2][0]) * t.w)) *
+                              3;
+                    for (let j = 0; j < 3; j++)
+                        im[k * 3 + j] = Math.min(255, 255 * Math.pow(t.rgb[i + j] / 255, .7) * h);
+                }
+        }
+    }
+    for (let yy = 0; yy < C; yy++)
+        for (let xx = 0; xx < C; xx++)
+            for (let j = 0; j < 3; j++) {
+                let a = 0;
+                for (let q = 0; q < SS * SS; q++)
+                    a += im[((yy * SS + (q / SS | 0)) * c + xx * SS + q % SS) * 3 + j];
+                px[((ro * C + yy) * W + ci * C + xx) * 3 + j] = a / SS / SS;
+            }
+}));
+fs.writeFileSync(out, SL.png({w : W, h : H, rgb : px, a : Buffer.alloc(W * H, 255)}));

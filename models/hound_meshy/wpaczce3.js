@@ -1,2 +1,2 @@
-const fs=require('fs');const m={nowa:fs.readFileSync('modele/raw_all/gfx_3d/hound.msh'),stara:fs.readFileSync('modele/hound_meshy/v3_przed/hound.msh'),oryg:fs.readFileSync('modele/orig_all/hound.msh')};
+const fs=require('fs');const m={nowa:fs.readFileSync('models/raw_all/gfx_3d/hound.msh'),stara:fs.readFileSync('models/hound_meshy/v3_przed/hound.msh'),oryg:fs.readFileSync('models/orig_all/hound.msh')};
 for(const f of process.argv.slice(2)){const h=fs.openSync(f,'r'),S=fs.fstatSync(h).size,C=64<<20,O=2<<20,b=Buffer.alloc(C+O),r={};for(let p=0;p<S;p+=C){const n=fs.readSync(h,b,0,C+O,p),v=b.subarray(0,n);for(const k in m)if(!(k in r)){const i=v.indexOf(m[k]);if(i>=0)r[k]=p+i;}}fs.closeSync(h);console.log(f,JSON.stringify(r));}

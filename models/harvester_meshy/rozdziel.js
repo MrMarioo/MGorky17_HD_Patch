@@ -1,5 +1,5 @@
 const fs=require('fs');
-const {readChunks,parseObject}=require('../../Gorky17_mod/tools/msh_smooth.js');
+const {readChunks,parseObject}=require('../../tools/msh_smooth.js');
 const c=readChunks(fs.readFileSync('../orig/harvester.msh')),objs=[];
 c.forEach((x,i)=>{if(x.type===4)objs.push(parseObject(x.raw,c[i+1].raw,c[i+2].raw,c[i+3].raw));});
 const save=(f,P,o)=>fs.writeFileSync(f,P.map(p=>'v '+p.join(' ')).join('\n')+'\n'+o.verts.map(v=>'vt '+v.uv[0]+' '+(1-v.uv[1])).join('\n')+'\n'+o.faces.map(t=>'f '+t.map(k=>(k+1)+'/'+(k+1)).join(' ')).join('\n')+'\n');

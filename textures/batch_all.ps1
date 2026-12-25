@@ -1,7 +1,7 @@
 param([switch]$SkipStage1, [switch]$SkipStage2, [double]$Strength = 0.4, [string[]]$Only)
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName System.Drawing
-$AI = $PSScriptRoot; $P = 'C:\Users\Mario\Documents\Gorky17_postacie'
+$AI = $PSScriptRoot; $P = "$PSScriptRoot\postacie"
 $RE = "$AI\upscale\bin\realesrgan-ncnn-vulkan.exe"; $REM = "$AI\upscale\models"; $SD = "$AI\sd\sd-cli.exe"; $MD = "$AI\models"
 $X4 = "$P\postacie_x4_us"; $ORG = "$P\postacie"; $US2 = "$P\postacie_hd\US_2K"; $SD2 = "$P\postacie_hd\SD_2K"; $SDO = "$AI\out_all"; $TMP = "$AI\tmp"
 New-Item -ItemType Directory -Force $US2, $SD2, $SDO, $TMP | Out-Null

@@ -1,0 +1,13 @@
+// node czesci6.js : six-view sheets of the body in frame K of the game animation (arms clear of the trunk, tail stretched) without the toothed disc, and of the disc turned face-on (its frame is saved in tarcza_uklad.json)
+const A=require('../../tools/anim_lib.js'),fs=require('fs'),cp=require('child_process'),q=A.load('../orig_all/sinner3.msh')[0],B=A.bfr('../_test_anim/pliki/sinner3.bfr'),TX='../../textures/out_all/sinnerr.png',K=+(process.env.K||476);
+const id=new Map(),W=q.verts.map(v=>{const k=A.key(v);if(!id.has(k))id.set(k,id.size);return id.get(k);}),p=[...Array(id.size).keys()],f=i=>{while(p[i]!==i)i=p[i]=p[p[i]];return i;};for(const t of q.faces){p[f(W[t[0]])]=f(W[t[1]]);p[f(W[t[1]])]=f(W[t[2]]);}
+const cnt={};q.verts.forEach((v,i)=>cnt[f(W[i])]=(cnt[f(W[i])]||0)+1);const disc=t=>cnt[f(W[t[0]])]<100;
+const sub=(a,b)=>a.map((x,k)=>x-b[k]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],un=a=>{const l=Math.hypot(...a);return a.map(x=>x/l);};
+const D=[...new Set(q.faces.filter(disc).flat())].map(i=>q.verts[i].p),c=[0,1,2].map(k=>{const L=D.map(v=>v[k]);return(Math.min(...L)+Math.max(...L))/2;});
+// axis of the disc = direction of the smallest extent, y stays as close to up as possible
+let z=null,best=1e9;for(let a=0;a<180;a+=.5)for(let e=-60;e<=60;e+=.5){const y=a*Math.PI/180,h=e*Math.PI/180,n=[Math.cos(h)*Math.cos(y),Math.sin(h),Math.cos(h)*Math.sin(y)],L=D.map(v=>dot(sub(v,c),n)),w=Math.max(...L)-Math.min(...L);if(w<best){best=w;z=n;}}
+const x=un(cr([0,1,0],z)),y=cr(z,x);fs.writeFileSync('tarcza_uklad.json',JSON.stringify({c,x,y,z}));console.log('tarcza: srodek',c.map(v=>v.toFixed(2)).join(),'os',z.map(v=>v.toFixed(3)).join(),'grubosc',best.toFixed(2));
+const part=(n,fn,tf,cams,zoom)=>{const m=new Map();let V='',U='',F='';for(const t of q.faces)if(fn(t))F+='f '+t.map(i=>{if(!m.has(i)){m.set(i,m.size+1);const v=q.verts[i];V+='v '+tf(v,i).join(' ')+'\n';U+='vt '+v.uv[0]+' '+(1-v.uv[1])+'\n';}return m.get(i)+'/'+m.get(i);}).join(' ')+'\n';const o=(process.argv[2]||'.')+'/'+n+'.obj';fs.writeFileSync(o,V+U+F);cp.execFileSync('node',['../../tools/obj_preview_tex.js',n+'6.png',TX,o,'--grid6','--cams',cams],{env:{...process.env,ZOOM:zoom}});console.log(n,m.size,'punktow');};
+const P=A.poseG(q,B,K);
+part('sinner_cialo',t=>!disc(t),(v,i)=>P[i],process.env.CB||'0,0.12,0,0;1.5708,0.12,0,1;3.1416,0.12,0,2;0.5,0.6,1,0;-1.5708,0.12,1,1;3.7,0.7,1,2','0.98');
+part('sinner_tarcza',disc,v=>{const d=sub(v.p,c);return[dot(d,x),dot(d,y),dot(d,z)];},'0,0.05,0,0;1.5708,0.05,0,1;3.1416,0.05,0,2;0.7,0.4,1,0;-1.5708,0.05,1,1;3.9,0.4,1,2','0.9');

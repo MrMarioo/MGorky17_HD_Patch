@@ -1,5 +1,5 @@
 Add-Type -AssemblyName System.Drawing
-$r='C:\Users\Mario\Documents\Gorky17_mod\modele\bron'; $n='karabin','strzelba','Uzi','pistolet','rewolwer','strzalki','rakietnica','wyrzutnia','miotacz ognia','napalm','azot','jonowy','blaster','paralizator','siekiera','noz','kij','lom','mlot'
+$r='C:\Users\Mario\Documents\gorky17_main_mod_folder\models\bron'; $n='karabin','strzelba','Uzi','pistolet','rewolwer','strzalki','rakietnica','wyrzutnia','miotacz ognia','napalm','azot','jonowy','blaster','paralizator','siekiera','noz','kij','lom','mlot'
 $b=New-Object Drawing.Bitmap 2000,2560; $g=[Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::FromArgb(24,24,24)); $g.InterpolationMode='HighQualityBicubic'; $f=New-Object Drawing.Font 'Arial',12,([Drawing.FontStyle]::Bold)
 $t='ORYGINAL','PRZED','PO'; $src='k','k','p'; $off=0,250,250; $br=[Drawing.Brushes]::Gray,[Drawing.Brushes]::White,[Drawing.Brushes]::LightGreen
 for($i=0;$i -lt 19;$i++){ $x=($i%5)*400; $y=[int][Math]::Floor($i/5)*640; $s=($i%5)*510

@@ -1,3 +1,3 @@
 Add-Type -AssemblyName System.Drawing
-foreach($l in Get-Content 'C:\Users\Mario\Documents\Gorky17_mod\modele\bron\_nowe14.txt'){ $g=($l -split '\s+')[0]; $p="C:\Users\Mario\Documents\Gorky17_mod\modele\bron\glb\$g.jpg"
+foreach($l in Get-Content 'C:\Users\Mario\Documents\gorky17_main_mod_folder\models\bron\_nowe14.txt'){ $g=($l -split '\s+')[0]; $p="C:\Users\Mario\Documents\gorky17_main_mod_folder\models\bron\glb\$g.jpg"
  $m=[Drawing.Image]::FromFile($p); $b=New-Object Drawing.Bitmap 2048,2048,([Drawing.Imaging.PixelFormat]::Format24bppRgb); $gr=[Drawing.Graphics]::FromImage($b); $gr.InterpolationMode='HighQualityBicubic'; $gr.PixelOffsetMode='HighQuality'; $a=New-Object Drawing.Imaging.ImageAttributes; $a.SetWrapMode('TileFlipXY'); $gr.DrawImage($m,(New-Object Drawing.Rectangle 0,0,2048,2048),0,0,$m.Width,$m.Height,'Pixel',$a); $b.Save(($p -replace 'jpg$','png')); $gr.Dispose();$b.Dispose();$m.Dispose() }

@@ -1,0 +1,15 @@
+// node czesci6.js : six-view sheets of the original body (arms moved away from the torso, saved in rozsuniecie.json) and of the flamethrower laid flat (frame saved in bron_uklad.json)
+const A=require('../../tools/anim_lib.js'),fs=require('fs'),cp=require('child_process'),q=A.load('../orig_all/revered_insect.msh')[0],TX='../../textures/out_all/reverend_insect3.png';
+const sub=(a,b)=>a.map((x,k)=>x-b[k]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],un=a=>{const l=Math.hypot(...a);return a.map(x=>x/l);},mid=L=>[0,1,2].map(k=>L.reduce((s,p)=>s+p[k],0)/L.length);
+const gun=t=>t.every(i=>q.verts[i].w.length===1&&q.verts[i].w[0][0]===12);
+const R=JSON.parse(process.env.R||'null')||[{bones:[7,8,9,10,11],at:[-3.1,11.9,4.7],deg:-34},{bones:[14,15,16,17,18],at:[2.2,11.7,5.9],deg:22}];fs.writeFileSync('rozsuniecie.json',JSON.stringify(R));
+// rotation about the front axis (z) through the shoulder, in degrees; positive moves a hanging arm towards +x
+const spread=v=>{let[x,y,z]=v.p;for(const r of R){const w=v.w.reduce((s,b)=>s+(r.bones.includes(b[0])?b[1]:0),0)/100,a=w*r.deg*Math.PI/180,X=x-r.at[0],Y=y-r.at[1];x=r.at[0]+X*Math.cos(a)-Y*Math.sin(a);y=r.at[1]+X*Math.sin(a)+Y*Math.cos(a);}return[x,y,z];};
+const id=new Map(),W=q.verts.map(v=>{const k=A.key(v);if(!id.has(k))id.set(k,id.size);return id.get(k);}),p=[...Array(id.size).keys()],f=i=>{while(p[i]!==i)i=p[i]=p[p[i]];return i;};for(const t of q.faces){p[f(W[t[0]])]=f(W[t[1]]);p[f(W[t[1]])]=f(W[t[2]]);}
+const parts={};for(const t of q.faces)if(gun(t))(parts[f(W[t[0]])]=parts[f(W[t[0]])]||new Set(),t.forEach(i=>parts[f(W[t[0]])].add(i)));
+const P=Object.values(parts).map(s=>[...s].map(i=>q.verts[i].p)),size=L=>Math.max(...L.map(a=>Math.max(...L.map(b=>Math.hypot(...sub(a,b))))));P.sort((a,b)=>size(b)-size(a));
+// the longest part is the barrel box: its long axis points to the muzzle (the lower end), up is away from the tank and the grip
+const box=P[0],c=mid(box),lo=[...box].sort((a,b)=>a[1]-b[1]),h=lo.length/2,z=un(sub(mid(lo.slice(0,h)),mid(lo.slice(h)))),e=sub(c,mid(P.slice(1).flat())),y=un(e.map((v,k)=>v-z[k]*dot(e,z))),x=cr(y,z);fs.writeFileSync('bron_uklad.json',JSON.stringify({c,x,y,z}));
+const part=(n,fn,tf,cams)=>{const m=new Map();let V='',U='',F='';for(const t of q.faces)if(fn(t))F+='f '+t.map(i=>{if(!m.has(i)){m.set(i,m.size+1);const v=q.verts[i];V+='v '+tf(v).join(' ')+'\n';U+='vt '+v.uv[0]+' '+(1-v.uv[1])+'\n';}return m.get(i)+'/'+m.get(i);}).join(' ')+'\n';fs.writeFileSync(n+'.obj',V+U+F);cp.execFileSync('node',['../../tools/obj_preview_tex.js',n+'6.png',TX,n+'.obj','--grid6','--cams',cams],{env:{...process.env,ZOOM:process.env.ZOOM||'0.98'}});console.log(n,m.size,'punktow');};
+part('revered_cialo',t=>!gun(t),spread,'0,0.12,0,0;1.5708,0.12,0,1;3.1416,0.12,0,2;0.5,0.6,1,0;-1.5708,0.12,1,1;3.7,0.7,1,2');
+part('revered_bron',gun,v=>{const d=sub(v.p,c);return[dot(d,x),dot(d,y),dot(d,z)];},'0,0.12,0,0;1.5708,0.05,0,1;3.1416,0.12,0,2;0.7,0.5,1,0;-1.5708,0.05,1,1;3.9,0.5,1,2');

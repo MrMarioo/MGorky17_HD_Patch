@@ -1,4 +1,4 @@
-cd /c/Users/Mario/Documents/Gorky17_mod/modele/_test_anim; P=../porownanie
+cd /c/Users/Mario/Documents/gorky17_main_mod_folder/models/_test_anim; P=../porownanie
 node -e "const A=require('../../tools/anim_lib.js'),fs=require('fs');const q=A.load('../hound_meshy/'+process.argv[1])[0];let V='',T='',F='';for(const v of q.verts){V+='v '+v.p.join(' ')+'\n';T+='vt '+v.uv[0]+' '+(1-v.uv[1])+'\n';}for(const t of q.faces)F+='f '+t.map(i=>(i+1)+'/'+(i+1)).join(' ')+'\n';fs.writeFileSync('anim/hr_n9999.obj',V+T+F);" $1
 B=95,-4.3,2.2,0; for v in "1 -1.57 0" "2 1.57 0" "3 0 0" "4 -2.6 0.1"; do set -- $1 $v; M=hr node ark.js hz$2.png $P/po/haund.png $P/po/haund.png 9999 $3 $4 $B & done; wait
 powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing;\$r=New-Object Drawing.Bitmap 2080,1040;\$g=[Drawing.Graphics]::FromImage(\$r);\$x=0;1..4|%{\$m=[Drawing.Image]::FromFile((Resolve-Path \"hz\$_.png\"));\$g.DrawImage(\$m,\$x,0,520,1040);\$m.Dispose();\$x+=520};\$r.Save((Join-Path (Get-Location) 'hound_reka1.png'))"

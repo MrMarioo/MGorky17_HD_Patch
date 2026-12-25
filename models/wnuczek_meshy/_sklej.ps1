@@ -1,5 +1,5 @@
 Add-Type -AssemblyName System.Drawing
-$d='C:\Users\Mario\Documents\Gorky17_mod\modele\wnuczek_meshy'
+$d='C:\Users\Mario\Documents\gorky17_main_mod_folder\models\wnuczek_meshy'
 $a=[Drawing.Image]::FromFile("$d\_przed.png");$b=[Drawing.Image]::FromFile("$d\_po.png")
 $o=New-Object Drawing.Bitmap $a.Width,($a.Height+$b.Height+120);$g=[Drawing.Graphics]::FromImage($o);$g.Clear([Drawing.Color]::FromArgb(24,24,24))
 $f=New-Object Drawing.Font 'Arial',36,([Drawing.FontStyle]::Bold);$w=[Drawing.Brushes]::White

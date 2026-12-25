@@ -6,7 +6,7 @@ param(
   [double]$Cfg = 6,
   [int]$Seed = 17,
   [string]$Out = (Join-Path $PSScriptRoot 'out'),
-  [string]$In = 'C:\Users\Mario\Documents\Gorky17_postacie\postacie_hd\US_512',
+  [string]$In = "$PSScriptRoot\postacie\postacie_hd\US_512",
   [string]$Backend = 'cpu'
 )
 $sd = Join-Path $PSScriptRoot 'sd\sd-cli.exe'; $m = Join-Path $PSScriptRoot 'models'
