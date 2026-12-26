@@ -55,19 +55,13 @@ static void gd_drop(int i) {
     ID3D11Device_Release(d);
 }
 
-static void gd_seen(HRESULT hr, ID3D11Device** pd, void* ret) {
-    if (FAILED(hr) || !pd || !*pd)
-        return;
-    if (!gd_from_dgvoodoo(ret)) {
-        gd_stranger(ret);
-        return;
-    }
-    ID3D11Device* d = *pd;
+// Makes the light and the characters run on this device; the caller draws the game with it.
+static void gd_adopt(ID3D11Device* d) {
     for (int i = 0; i < gd.n; i++)
         if (gd.dev[i] == d)
             return;
     D3D_FEATURE_LEVEL fl = ID3D11Device_GetFeatureLevel(d);
-    rt_log("SWIATLO: urzadzenie dgVoodoo przechwycone, poziom D3D %x, watek %lu", fl, GetCurrentThreadId());
+    rt_log("SWIATLO: urzadzenie rysujace gre przechwycone, poziom D3D %x, watek %lu", fl, GetCurrentThreadId());
     if (fl < D3D_FEATURE_LEVEL_11_0)
         return;
     if (gd.n == GD_MAX)
@@ -76,6 +70,16 @@ static void gd_seen(HRESULT hr, ID3D11Device** pd, void* ret) {
     gd.dev[gd.n++] = d;
     gd.gen++;
     gd.thr = GetCurrentThreadId();
+}
+
+static void gd_seen(HRESULT hr, ID3D11Device** pd, void* ret) {
+    if (FAILED(hr) || !pd || !*pd)
+        return;
+    if (!gd_from_dgvoodoo(ret)) {
+        gd_stranger(ret);
+        return;
+    }
+    gd_adopt(*pd);
 }
 
 static HRESULT WINAPI gd_hCreate(IDXGIAdapter* a, D3D_DRIVER_TYPE t, HMODULE s, UINT f, const D3D_FEATURE_LEVEL* l,

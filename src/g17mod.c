@@ -112,8 +112,12 @@ static HMODULE WINAPI h_LoadLibraryA(LPCSTR n) {
     return m;
 }
 
+static FARPROC d6_export(const char* n);
+
 static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR n) {
-    FARPROC f = o_GetProcAddress(m, n);
+    FARPROC f = (ULONG_PTR)n > 0xffff ? d6_export(n) : NULL;
+    if (!f)
+        f = o_GetProcAddress(m, n);
     if ((ULONG_PTR)n > 0xffff)
         logf("GetProcAddress %s -> %p", n, f);
     else
@@ -199,12 +203,22 @@ static void patch(void** slot, void* fn, void** orig) {
 }
 
 static void gd_start(void);
+static HRESULT d6_open(void** dd);
+
+#ifdef DD_TRACE
+#include "dd_trace.h"
+#endif
 
 static HRESULT WINAPI h_DirectDrawCreate(GUID* g, void** dd, void* u) {
     gd_start();
-    HRESULT hr = o_DirectDrawCreate(g, dd, u);
+    HRESULT hr = d6_open(dd);
+    if (FAILED(hr))
+        hr = o_DirectDrawCreate(g, dd, u);
     logf("DirectDrawCreate guid=%p -> 0x%08lX", g, hr);
     if (SUCCEEDED(hr) && dd && *dd) {
+#ifdef DD_TRACE
+        tr_start(*dd);
+#endif
         void** vt = *(void***)*dd;
         patch(&vt[0], (void*)h_QI, (void**)&o_QI);
         patch(&vt[6], (void*)h_CS, (void**)&o_CS);
@@ -737,6 +751,7 @@ static void install_hdicons(void) {
 #include "edge.h"
 #include "../lighting/gpu/hd_background.h"
 #include "../lighting/gpu/gdev_pass.h"
+#include "ddraw11.h"
 
 static void gd_start(void) {
     if (gd.allow)
@@ -2482,6 +2497,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
     iat_hook(exe, "KERNEL32.dll", "LoadLibraryA", (void*)h_LoadLibraryA, (void**)&o_LoadLibraryA);
     iat_hook(exe, "KERNEL32.dll", "GetProcAddress", (void*)h_GetProcAddress, (void**)&o_GetProcAddress);
     iat_hook(exe, "DDRAW.dll", "DirectDrawCreate", (void*)h_DirectDrawCreate, (void**)&o_DirectDrawCreate);
+    d6_install(exe);
     install_patches();
     pk_install();
     install_locks();

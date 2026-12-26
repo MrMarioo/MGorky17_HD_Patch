@@ -20,7 +20,6 @@ A graphics mod for **Gorky 17** (1999, Steam version): new character models, sha
 | `icons/` | Scripts that build inventory icons and portraits |
 | `effects/` | Fire and explosion frames |
 | `installer/` | Install, uninstall and display settings |
-| `game_tests/` | Log, memory and screenshot tools used while the game runs |
 | `steam/` | Before and after comparison images |
 
 ## This repository holds code only

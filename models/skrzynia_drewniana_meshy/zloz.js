@@ -79,7 +79,7 @@ const stack = (loops, closed) => {
 const side = n => FACES.slice(0, 4).reduce(
           (a, f) => f.n[0] * n[0] + f.n[2] * n[2] > a.n[0] * n[0] + a.n[2] * n[2] + 1e-6 ? f : a),
       depth = p => H - Math.max(Math.abs(p[0]), Math.abs(p[2])),
-      alongXZ = p => Math.min(Math.abs(p[0]), Math.abs(p[2])) + H,
+      alongXZ = t => t.reduce((e, p) => e + Math.abs(p[0]) - Math.abs(p[2]), 0) > 0 ? p => p[2] + H : p => p[0] + H,
       outward = (t, n) => t.reduce((s, p) => s + p[0] * n[0] + p[2] * n[2], 0) > 0;
 
 const yT = Y1 - B, yB = Y0 + B;
@@ -94,10 +94,10 @@ solid(stack(
         if (n[1] > .9)
             return t.map(p => uvOn(FACES[4], p));
         if (n[1] < -.9)
-            return t.map(p => uvIn(depth(p), alongXZ(p)));
+            return t.map(p => uvIn(depth(p), alongXZ(t)(p)));
         if (outward(t, n))
             return t.map(p => uvOn(side(n), p));
-        return n[1] > .1 ? t.map(p => uvOn(FACES[4], p)) : t.map(p => uvIn(Y1 - p[1], alongXZ(p)));
+        return n[1] > .1 ? t.map(p => uvOn(FACES[4], p)) : t.map(p => uvIn(Y1 - p[1], alongXZ(t)(p)));
     });
 solid(stack(
           [
@@ -106,7 +106,7 @@ solid(stack(
           ],
           false),
     (t, n) => n[1] < -.9  ? t.map(uvDark)
-              : n[1] > .9 ? t.map(p => uvIn(depth(p), alongXZ(p)))
+              : n[1] > .9 ? t.map(p => uvIn(depth(p), alongXZ(t)(p)))
                           : t.map(p => uvOn(side(n), p)));
 
 const Q = STEP, sec = [

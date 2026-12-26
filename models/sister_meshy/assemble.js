@@ -206,52 +206,124 @@ const thin = (M, triangles, part, extra = []) => {
     A.uv = A.T.map((t, i) => own.get(i) || inCell(part, ...t));
     return A;
 };
-// closest triangle of the full mesh that faces the same way
+// closest triangle of the full mesh that faces the same way; flat arrays without garbage, because node crashes at random under a heavy collector
 const surface = M => {
-    const lo = [ 0, 1, 2 ].map(k => M.P.reduce((m, p) => Math.min(m, p[k]), 1e9)),
-          size = Math.max(...[0, 1, 2].map(k => M.P.reduce((m, p) => Math.max(m, p[k]), -1e9) - lo[k])) / 90,
-          G = new Map(), at = p => p.map((x, k) => Math.floor((x - lo[k]) / size));
-    M.F.forEach((t, f) => {
-        const c = t.map(i => at(M.P[i]));
-        for (let x = Math.min(c[0][0], c[1][0], c[2][0]); x <= Math.max(c[0][0], c[1][0], c[2][0]); x++)
-            for (let y = Math.min(c[0][1], c[1][1], c[2][1]); y <= Math.max(c[0][1], c[1][1], c[2][1]); y++)
-                for (let z = Math.min(c[0][2], c[1][2], c[2][2]); z <= Math.max(c[0][2], c[1][2], c[2][2]); z++) {
-                    const k = (x * 512 + y) * 512 + z;
-                    G.has(k) ? G.get(k).push(f) : G.set(k, [ f ]);
-                }
-    });
-    return (p, n) => {
-        const c = at(p);
-        let best = 1e9, uv = [ 0, 0 ];
+    const N = 94, n = M.F.length, tri = new Float64Array(n * 9), uvs = new Float64Array(n * 6), lo = [ 1e9, 1e9, 1e9 ],
+          hi = [ -1e9, -1e9, -1e9 ], w = new Float64Array(3), out = new Float64Array(2);
+    for (let f = 0; f < n; f++)
+        for (let c = 0; c < 3; c++) {
+            const p = M.P[M.F[f][c]], t = M.T[M.F[f][c]];
+            for (let k = 0; k < 3; k++) {
+                tri[f * 9 + c * 3 + k] = p[k];
+                lo[k] = Math.min(lo[k], p[k]);
+                hi[k] = Math.max(hi[k], p[k]);
+            }
+            uvs[f * 6 + c * 2] = t[0];
+            uvs[f * 6 + c * 2 + 1] = t[1];
+        }
+    const size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 90, start = new Int32Array(N * N * N + 1),
+          cell = (x, k) => clamp(Math.floor((x - lo[k]) / size) + 1, 0, N - 1), a = new Int32Array(3),
+          b = new Int32Array(3);
+    let list = null;
+    for (let pass = 0; pass < 2; pass++) {
+        for (let f = 0; f < n; f++) {
+            for (let k = 0; k < 3; k++) {
+                const p = tri[f * 9 + k], q = tri[f * 9 + 3 + k], r = tri[f * 9 + 6 + k];
+                a[k] = cell(Math.min(p, q, r), k);
+                b[k] = cell(Math.max(p, q, r), k);
+            }
+            for (let x = a[0]; x <= b[0]; x++)
+                for (let y = a[1]; y <= b[1]; y++)
+                    for (let z = a[2]; z <= b[2]; z++) {
+                        const c = (x * N + y) * N + z;
+                        pass ? list[--start[c]] = f : start[c]++;
+                    }
+        }
+        if (!pass) {
+            for (let c = 0; c < N * N * N; c++)
+                start[c + 1] += start[c];
+            list = new Int32Array(start[N * N * N]);
+        }
+    }
+    const set = (x, y, z) => {
+        w[0] = x;
+        w[1] = y;
+        w[2] = z;
+    };
+    // same steps as onTriangle
+    const weights = (px, py, pz, o) => {
+        const ax = tri[o], ay = tri[o + 1], az = tri[o + 2], bx = tri[o + 3], by = tri[o + 4], bz = tri[o + 5],
+              cx = tri[o + 6], cy = tri[o + 7], cz = tri[o + 8], ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax,
+              vy = cy - ay, vz = cz - az, d1 = ux * (px - ax) + uy * (py - ay) + uz * (pz - az),
+              d2 = vx * (px - ax) + vy * (py - ay) + vz * (pz - az);
+        if (d1 <= 0 && d2 <= 0)
+            return set(1, 0, 0);
+        const d3 = ux * (px - bx) + uy * (py - by) + uz * (pz - bz),
+              d4 = vx * (px - bx) + vy * (py - by) + vz * (pz - bz);
+        if (d3 >= 0 && d4 <= d3)
+            return set(0, 1, 0);
+        const vc = d1 * d4 - d3 * d2;
+        if (vc <= 0 && d1 >= 0 && d3 <= 0)
+            return set(1 - d1 / (d1 - d3), d1 / (d1 - d3), 0);
+        const d5 = ux * (px - cx) + uy * (py - cy) + uz * (pz - cz),
+              d6 = vx * (px - cx) + vy * (py - cy) + vz * (pz - cz);
+        if (d6 >= 0 && d5 <= d6)
+            return set(0, 0, 1);
+        const vb = d5 * d2 - d1 * d6;
+        if (vb <= 0 && d2 >= 0 && d6 <= 0)
+            return set(1 - d2 / (d2 - d6), 0, d2 / (d2 - d6));
+        const va = d3 * d6 - d5 * d4;
+        if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+            const t = (d4 - d3) / (d4 - d3 + d5 - d6);
+            return set(0, 1 - t, t);
+        }
+        const s = va + vb + vc;
+        set(va / s, vb / s, vc / s);
+    };
+    return (px, py, pz, normal) => {
+        const x0 = cell(px, 0), y0 = cell(py, 1), z0 = cell(pz, 2);
+        let best = 1e9;
         for (let r = 1; r < 12 && best > 1e8; r += 2)
-            for (let x = c[0] - r; x <= c[0] + r; x++)
-                for (let y = c[1] - r; y <= c[1] + r; y++)
-                    for (let z = c[2] - r; z <= c[2] + r; z++)
-                        for (const f of G.get((x * 512 + y) * 512 + z) || []) {
-                            const [a, b, d] = M.F[f], A = M.P[a], B1 = M.P[b], D = M.P[d],
-                                         back = dot(cross(sub(B1, A), sub(D, A)), n) < 0 ? size * 3 : 0;
+            for (let x = Math.max(0, x0 - r); x <= Math.min(N - 1, x0 + r); x++)
+                for (let y = Math.max(0, y0 - r); y <= Math.min(N - 1, y0 + r); y++)
+                    for (let z = Math.max(0, z0 - r); z <= Math.min(N - 1, z0 + r); z++) {
+                        const c = (x * N + y) * N + z;
+                        for (let i = start[c]; i < start[c + 1]; i++) {
+                            const f = list[i], o = f * 9, ux = tri[o + 3] - tri[o], uy = tri[o + 4] - tri[o + 1],
+                                  uz = tri[o + 5] - tri[o + 2], vx = tri[o + 6] - tri[o], vy = tri[o + 7] - tri[o + 1],
+                                  vz = tri[o + 8] - tri[o + 2],
+                                  back = (uy * vz - uz * vy) * normal[0] + (uz * vx - ux * vz) * normal[1] +
+                                                     (ux * vy - uy * vx) * normal[2] <
+                                                 0
+                                             ? size * 3
+                                             : 0;
                             if (back > best)
                                 continue;
-                            const w = onTriangle(p, A, B1, D),
-                                  e = dist(p, [ 0, 1, 2 ].map(k => w[0] * A[k] + w[1] * B1[k] + w[2] * D[k])) + back;
+                            weights(px, py, pz, o);
+                            const e = Math.hypot(px - w[0] * tri[o] - w[1] * tri[o + 3] - w[2] * tri[o + 6],
+                                          py - w[0] * tri[o + 1] - w[1] * tri[o + 4] - w[2] * tri[o + 7],
+                                          pz - w[0] * tri[o + 2] - w[1] * tri[o + 5] - w[2] * tri[o + 8]) +
+                                      back;
                             if (e < best) {
                                 best = e;
-                                uv = [ 0, 1 ].map(k => w[0] * M.T[a][k] + w[1] * M.T[b][k] + w[2] * M.T[d][k]);
+                                for (let k = 0; k < 2; k++)
+                                    out[k] =
+                                        w[0] * uvs[f * 6 + k] + w[1] * uvs[f * 6 + 2 + k] + w[2] * uvs[f * 6 + 4 + k];
                             }
                         }
-        return uv;
+                    }
+        return out;
     };
 };
 // every stray triangle gets a patch baked from the full mesh, in the free strips of the atlas; the patch is filled past the edges, so mipmaps stay clean
 const bake = file => {
     const png = readPng(prefix + 'atlas.png'), rgb = Buffer.from(png.rgb), W = png.w, PAD = 3, find = new Map();
-    const colour = ([ u, v ]) => {
+    const src = png.rgb, paint = (u, v, to) => {
         const x = clamp(u * W - .5, 0, W - 1.001), y = clamp(v * W - .5, 0, W - 1.001), i = x | 0, j = y | 0, a = x - i,
-              b = y - j;
-        return [ 0, 1, 2 ].map(c => {
-            const g = (X, Y) => png.rgb[(Y * W + X) * 3 + c];
-            return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b;
-        });
+              b = y - j, o = (j * W + i) * 3, q = o + W * 3;
+        for (let k = 0; k < 3; k++)
+            rgb[to + k] = Math.round((src[o + k] * (1 - a) + src[o + 3 + k] * a) * (1 - b) +
+                                     (src[q + k] * (1 - a) + src[q + 3 + k] * a) * b);
     };
     jobs.forEach(j => {
         const l = [ 0, 1, 2 ].map(k => dist(j.q[k], j.q[(k + 1) % 3])), k = l.indexOf(Math.max(...l)),
@@ -290,7 +362,7 @@ const bake = file => {
     for (const j of jobs) {
         if (!find.has(j.M))
             find.set(j.M, surface(j.M));
-        const iw = j.W - 2 * PAD, ih = j.H - 2 * PAD, n = cross(j.x, j.y),
+        const iw = j.W - 2 * PAD, ih = j.H - 2 * PAD, n = cross(j.x, j.y), closest = find.get(j.M), cell = CELL[j.part],
               q = [ [ 0, 0 ], [ iw, 0 ], [ j.t / j.w * iw, ih ] ];
         // a, b, c keep the winding of the triangle, so x cross y is its normal
         q.forEach(([ u, v ], i) => {
@@ -300,10 +372,9 @@ const bake = file => {
         for (let y = 0; y < j.H; y++)
             for (let x = 0; x < j.W; x++) {
                 const u = (x + .5 - PAD) / iw * j.w, v = (y + .5 - PAD) / ih * j.h,
-                      p = [ 0, 1, 2 ].map(k => j.a[k] + j.x[k] * u + j.y[k] * v),
-                      c = colour(inCell(j.part, ...find.get(j.M)(p, n)));
-                for (let k = 0; k < 3; k++)
-                    rgb[((j.Y + y) * W + j.X + x) * 3 + k] = Math.round(c[k]);
+                      t = closest(j.a[0] + j.x[0] * u + j.y[0] * v, j.a[1] + j.x[1] * u + j.y[1] * v,
+                          j.a[2] + j.x[2] * u + j.y[2] * v, n);
+                paint(cell[0] + t[0] * cell[2], cell[1] + t[1] * cell[3], ((j.Y + y) * W + j.X + x) * 3);
             }
     }
     fs.writeFileSync(file, require('../../tools/spr_lib.js').png({w : W, h : W, rgb, a : Buffer.alloc(W * W, 255)}));
@@ -464,7 +535,7 @@ const tanks = () => {
     const G = glb(prefix + 'tanks.glb'), S = segments('tanks'), net = new Map();
     // the hoses bend and the bottles are round, so both keep a regular net of points
     G.P.forEach((p, i) => {
-        const hose = S(G.T[i]).some(([ q ]) => q.name !== 'frame'), step = hose ? 1.4 : 2.4;
+        const hose = S(G.T[i]).some(([ q ]) => q.name !== 'frame'), step = hose ? 1.7 : 3.2;
         if (hose || p[1] > 25)
             net.set(hose + p.map(x => Math.floor(x / step)).join(), i);
     });
@@ -501,10 +572,15 @@ const legs = () => {
         const y = q[1] * SCALE - 10.72, s = 1 - .17 * clamp((y + 6) / 6, 0, 1) - .2 * clamp((y + .8) / 2.2, 0, 1);
         return [ q[0] * s, q[1], q[2] * s ];
     };
+    // the Meshy hoof is one unit too long in front and its sole is flat, the original one rises towards the back
+    const boot = ([ x, y, z ]) => {
+        const t = clamp((-17 - y) / 1.5, 0, 1), short = z + t * (-3.82 + (z + 3.82) * .86 - z);
+        return [ x, y + t * .8 * clamp((2.3 - short) / 6.1, 0, 1), short ];
+    };
     return [
         [ 'left leg', 0, p => [p[0] * SCALE + 2.8, p[1] * SCALE - 10.72, p[2] * SCALE - .27] ],
         [ 'right leg', 2, p => [-p[0] * SCALE - 3.75, p[1] * SCALE - 10.5, p[2] * SCALE - .27] ]
-    ].map(([ name, bone, place ]) => ({name, bone, F : M.F, uv : M.uv, P : M.P.map(q => place(slim(q)))}));
+    ].map(([ name, bone, place ]) => ({name, bone, F : M.F, uv : M.uv, P : M.P.map(q => boot(place(slim(q))))}));
 };
 const addLegs = (L, overLining) => {
     const KNEE = [ -8.5, 1.7 ];

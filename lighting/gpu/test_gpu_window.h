@@ -244,7 +244,14 @@ static int okno(int fs) {
     p_ddc = (void*)GetProcAddress(L, "DirectDrawCreate");
     typedef HRESULT(WINAPI * DE)(LPDDENUMCALLBACKA, void*);
     ((DE)GetProcAddress(L, "DirectDrawEnumerateA"))((LPDDENUMCALLBACKA)en, NULL);
-    CK(p_ddc(g_haslast ? &g_last : NULL, &d1, NULL));
+#ifdef D6_IN
+    if (getenv("WLASNY")) {
+        InitializeCriticalSection(&d6.cs);
+        d6.on = 1;
+        CK(d6_open((void**)&d1));
+    } else
+#endif
+        CK(p_ddc(g_haslast ? &g_last : NULL, &d1, NULL));
     CK(IDirectDraw_QueryInterface(d1, &I_DD4, (void**)&dd));
     memset(&d, 0, sizeof d);
     d.dwSize = sizeof d;

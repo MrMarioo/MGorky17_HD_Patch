@@ -57,11 +57,30 @@ for (const [name, [ a, b ]] of Object.entries(ANIM)) {
     console.log(name.padEnd(6), 'barrel end off by at most', f2(barrel), '| soles', f2(foot), 'frame', at,
         '| lowest point', low.map(f2).join(' -> '));
 }
+// largest distance between the last ring of a hose and the closest point of the weapon
+const gap = (o, hose) => {
+    const pick = (b, least) => o.verts.map((v, i) => i).filter(i => share(o.verts[i], b) > least), I = pick(hose, 95),
+          W = pick(19, 99.9);
+    let worst = 0;
+    for (let k = 0; k < B.n; k += 6) {
+        const P = A.poseG(o, B, k);
+        let near = 1e9;
+        for (const i of I)
+            for (const j of W)
+                near = Math.min(near, dist(P[i], P[j]));
+        worst = Math.max(worst, near);
+    }
+    return f2(worst);
+};
+for (const hose of [13, 18])
+    console.log('hose bone', hose, 'to the weapon, at most', gap(O, hose), '->', gap(N, hose));
 // how far each skipped bone moves the original points away from its neighbour
 const turn = (m, p) => [0, 1, 2].map(i => m[i] * p[0] + m[3 + i] * p[1] + m[6 + i] * p[2] + m[9 + i]);
 const V7 = O.verts.filter(v => share(v, 7) > 0), D = [];
 for (let k = 0; k < B.n; k++)
     for (const v of V7)
         D.push(dist(turn(B.mat(k, 7), v.p), turn(B.mat(k, 8), v.p)));
+const part = V7[0] ? share(V7[0], 7) / 100 : 0;
 console.log('bone 7:', V7.length, 'points, weights', V7.map(v => share(v, 7)).join(), '| against bone 8 mean',
-    f2(D.reduce((a, b) => a + b, 0) / D.length), 'max', f2(Math.max(...D)));
+    f2(D.reduce((a, b) => a + b, 0) / D.length), 'max', f2(Math.max(...D)), '| times its weight: max',
+    f2(Math.max(...D) * part));

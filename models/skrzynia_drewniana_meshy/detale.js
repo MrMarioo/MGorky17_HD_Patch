@@ -44,7 +44,7 @@ for (const P of Object.values(PANELS)) {
 }
 for (let y = 0; y < REVEAL.y + REVEAL.len * D + 6; y++)
     for (let x = Math.round(REVEAL.x) - 6; x < REVEAL.x + REVEAL.depth * D + 6; x++) {
-        const f = .82 - .5 * ease((x + .5 - REVEAL.x) / D / .24);
+        const f = .6 - .33 * ease((x + .5 - REVEAL.x) / D / .24);
         for (let i = 0; i < 3; i++)
             im[(y * W + x) * 3 + i] *= f;
     }
