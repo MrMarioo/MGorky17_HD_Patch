@@ -15,8 +15,10 @@
 !/*/**/*.bat
 !/tools/package*.json
 !/.github/workflows/*.yml
+!/.github/images/*
 !/installer/package.txt
 !/installer/setup.rc
+!/installer/setup.ico
 !/installer/setup.manifest
 
 # --- Tylko lokalnie: notatki, Claude Code, assety zrodlowe, paczki, pliki gry ---

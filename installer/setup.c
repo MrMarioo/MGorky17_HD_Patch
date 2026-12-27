@@ -153,12 +153,15 @@ static void make_window(HINSTANCE inst) {
 #define D(x) MulDiv(x, dpi, 96)
     INITCOMMONCONTROLSEX ic = {sizeof ic, ICC_PROGRESS_CLASS};
     InitCommonControlsEx(&ic);
-    WNDCLASSW c = {0, proc, 0, 0, inst};
+    WNDCLASSEXW c = {sizeof(c), 0, proc, 0, 0, inst};
     c.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    c.hIcon = LoadIconW(NULL, IDI_APPLICATION);
+    c.hIcon =
+        LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
+    c.hIconSm = LoadImageW(
+        inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
     c.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
     c.lpszClassName = L"Gorky17HdSetup";
-    RegisterClassW(&c);
+    RegisterClassExW(&c);
     RECT r = {0, 0, D(560), D(268)};
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     AdjustWindowRect(&r, style, FALSE);
