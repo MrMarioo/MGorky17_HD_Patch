@@ -1,5 +1,5 @@
 @echo off
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars32.bat" >nul 2>nul
+call "%~dp0..\tools\vcvars.bat" x86 || exit /b 1
 cd /d %~dp0
 del winmm_rys.dll 2>nul
 call "%~dp0..\lighting\gpu\gdev_shaders.bat" || exit /b 1

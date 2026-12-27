@@ -42,6 +42,7 @@ static D6Surf* d6_surf(int kind, int w, int h, const DDPIXELFORMAT* pf, DWORD ca
     s->h = h;
     s->pf = *pf;
     s->pf.dwSize = sizeof s->pf;
+    s->gen = d6.gen;
     s->bytes = pf->dwFlags & DDPF_ZBUFFER ? pf->dwZBufferBitDepth / 8 : (pf->dwRGBBitCount + 7) / 8;
     s->levels = 1;
     s->caps = caps;
@@ -408,12 +409,18 @@ D6_NO2(s4_FreePrivateData)
 D6_NO2(s4_GetUniqueness)
 D6_NO1(s4_ChangeUniqueness)
 
+// A texture kept over a reset of the card is gone; its owner makes it again.
+static D6API s4_IsLost(void* a) {
+    D6Surf* s = (D6Surf*)a;
+    return s->kind == D6_TEX && s->gen != d6.gen ? DDERR_SURFACELOST : DD_OK;
+}
+
 static void* d6_vt4[45] = {(void*)s4_QI, (void*)s4_AddRef, (void*)s4_Release, (void*)s4_AddAttached,
     (void*)s4_AddOverlayDirtyRect, (void*)s4_Blt, (void*)s4_BltBatch, (void*)s4_BltFast, (void*)s4_DeleteAttached,
     (void*)s4_EnumAttached, (void*)s4_EnumOverlay, (void*)s4_Flip, (void*)s4_GetAttached, (void*)s4_Good2,
     (void*)s4_GetCaps, (void*)s4_GetClipper, (void*)s4_GetColorKey, (void*)s4_GetDC, (void*)s4_Good2,
     (void*)s4_GetOverlayPosition, (void*)s4_GetPalette, (void*)s4_GetPixelFormat, (void*)s4_GetSurfaceDesc,
-    (void*)s4_Initialize, (void*)s4_Good, (void*)s4_Lock, (void*)s4_ReleaseDC, (void*)s4_Good, (void*)s4_Good2,
+    (void*)s4_Initialize, (void*)s4_IsLost, (void*)s4_Lock, (void*)s4_ReleaseDC, (void*)s4_Good, (void*)s4_Good2,
     (void*)s4_SetColorKey, (void*)s4_SetOverlayPosition, (void*)s4_SetPalette, (void*)s4_Unlock,
     (void*)s4_UpdateOverlay, (void*)s4_UpdateOverlayDisplay, (void*)s4_UpdateOverlayZOrder, (void*)s4_GetDDInterface,
     (void*)s4_Good2, (void*)s4_Good2, (void*)s4_SetSurfaceDesc, (void*)s4_SetPrivateData, (void*)s4_GetPrivateData,

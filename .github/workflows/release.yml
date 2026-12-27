@@ -1,0 +1,44 @@
+# Every merge to main builds Gorky17_HD_Setup.exe, publishes it as a new release and then deletes the older builds.
+name: release
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  setup:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      # Both files are in the release data-<first 8 digits of the package checksum in installer/package.txt>.
+      - name: Download the package and the models
+        shell: pwsh
+        run: |
+          $tag = 'data-' + (Get-Content installer/package.txt -TotalCount 1).Substring(0, 8)
+          gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern package.bin --pattern Gorky17_HD_Models.zip --dir installer/out
+          foreach ($f in 'package.bin', 'Gorky17_HD_Models.zip') {
+            if (-not (Test-Path installer/out/$f)) { throw "Upload installer\out\$f to a release with the tag $tag first." }
+          }
+      - name: Build the patch
+        shell: cmd
+        run: call src\build_patch.bat
+      - name: Build the installer
+        shell: cmd
+        run: call installer\build_setup.bat %VERSION%
+      - name: Publish
+        shell: pwsh
+        run: |
+          $sum = (Get-FileHash installer/out/Gorky17_HD_Setup.exe -Algorithm SHA256).Hash.ToLower()
+          $notes = "Download Gorky17_HD_Setup.exe and run it. You need the Steam version of Gorky 17 with the game language set to Polish.`n`nThe program is not signed, so Windows may warn you: choose More info, then Run anyway.`n`nGorky17_HD_Models.zip has the new models and textures for modders. You do not need it to play.`n`nSHA-256 of the setup program: ``$sum``"
+          gh release create build-$env:VERSION installer/out/Gorky17_HD_Setup.exe installer/out/Gorky17_HD_Models.zip --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Gorky 17 HD $env:VERSION" --notes $notes
+          if ($LASTEXITCODE) { throw 'The release was not created.' }
+          gh release list --repo $env:GITHUB_REPOSITORY --limit 50 --json tagName --jq '.[].tagName' |
+            Where-Object { $_ -like 'build-*' -and $_ -ne "build-$env:VERSION" } |
+            ForEach-Object { gh release delete $_ --repo $env:GITHUB_REPOSITORY --cleanup-tag --yes }

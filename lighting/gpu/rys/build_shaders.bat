@@ -1,6 +1,7 @@
 @echo off
 cd /d %~dp0
-set FXC="C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x86\fxc.exe" /nologo
+call "%~dp0..\..\..\tools\vcvars.bat" x86 || exit /b 1
+set FXC=fxc /nologo
 for %%s in (vs vsG vsSm vsFull) do %FXC% /T vs_5_0 /O3 /E %%s /Vn g_ry_%%s /Fh ry_%%s.h draw.hlsl >nul || exit /b 1
 for %%s in (ps psG psVis psLight) do %FXC% /T ps_5_0 /O3 /E %%s /Vn g_ry_%%s /Fh ry_%%s.h draw.hlsl >nul || exit /b 1
 %FXC% /T cs_5_0 /O3 /E pos /Vn g_sk_pos /Fh skin_pos_cs.h skin.hlsl >nul || exit /b 1

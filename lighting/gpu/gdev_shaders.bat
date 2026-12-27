@@ -1,7 +1,8 @@
 @echo off
 rem Regenerates every shader header used by rtlib.h and gdev_pass.h.
 cd /d %~dp0
-set FXC="C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x86\fxc.exe" /nologo /O3
+call "%~dp0..\..\tools\vcvars.bat" x86 || exit /b 1
+set FXC=fxc /nologo /O3
 %FXC% /T cs_5_0 /E main /Vn g_rt_cs /Fh rt_cs.h rt.hlsl >nul 2>nul || exit /b 1
 %FXC% /T cs_5_0 /D RYS /E main /Vn g_rt_csc /Fh rt_csc.h rt.hlsl >nul 2>nul || exit /b 1
 %FXC% /T cs_5_0 /E fin /Vn g_rt_cs2 /Fh rt_cs2.h rt.hlsl >nul 2>nul || exit /b 1

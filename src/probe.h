@@ -93,3 +93,28 @@ static void probe_level(void) {
                 ry.g[g].lo[0], ry.g[g].lo[1], ry.g[g].lo[2], ry.g[g].hi[0], ry.g[g].hi[1], ry.g[g].hi[2]);
     fclose(f);
 }
+
+// Camera tour: mod\scroll.txt holds "x y" lines, each is held for 120 frames after the first 300 of a level.
+static void probe_scroll(void) {
+    static int at[64][2], n = -1;
+    static char lev[64];
+    static DWORD t0;
+    if (n < 0) {
+        char f[MAX_PATH];
+        _snprintf(f, MAX_PATH, "%smod\\scroll.txt", g_dir);
+        FILE* h = fopen(f, "r");
+        for (n = 0; h && n < 64 && fscanf(h, "%d %d", &at[n][0], &at[n][1]) == 2;)
+            n++;
+        if (h)
+            fclose(h);
+    }
+    if (strcmp(lev, g_level)) {
+        strcpy(lev, g_level);
+        t0 = GetTickCount();
+    }
+    int k = ((int)(GetTickCount() - t0) - 6000) / 2000;
+    if (n && GetTickCount() - t0 >= 6000 && k < n) {
+        *(int*)0x54C068 = at[k][0];
+        *(int*)0x54C06C = at[k][1];
+    }
+}

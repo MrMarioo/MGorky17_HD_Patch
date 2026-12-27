@@ -263,6 +263,8 @@ static int pk_copy(BYTE* o, const BYTE* p) {
 
 // The original returns base + offset, or a heap copy; only the first kind is translated.
 static int __fastcall h_PkFind(BYTE* o, void* edx, const char* name, BYTE** p, DWORD* size) {
+    if (tx_file(name, p, size))
+        return 1;
     int ok = o_PkFind(o, edx, name, p, size);
     if (!ok || !pk.on || (DWORD)(ULONG_PTR)o != PK_OBJ)
         return ok;

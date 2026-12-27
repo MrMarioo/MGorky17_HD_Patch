@@ -599,17 +599,25 @@ if (require('./level_lamps.js').other)
     P.lampy = require('./level_lamps.js').other;
 // Levels with a grid (level_lamps.js): files from levels\, one field = 47 units, floor at centerZ, depth fitted to the walkable fields.
 // fit.json is written by fit_floor.js
+const DIR = P.room ? 'rooms' : 'levels';
 const floorFit = n => {
-    const {fit, quad} = JSON.parse(fs.readFileSync(`${__dirname}/../levels/${n}/fit.json`));
+    if (G.map)
+        return {fit : [ 5000, 1 ], zc : d => d - 5000};
+    const {fit, quad} = JSON.parse(fs.readFileSync(`${__dirname}/../${DIR}/${n}/fit.json`));
     return {fit, zc : quad ? d => quad[0] + quad[1] * d + quad[2] * d * d : d => (d - fit[0]) / fit[1]};
 };
-const D = __dirname + '/../', G = P.grid && require('../overview.js').level(NAME),
-      UNIT = G ? G.g.sx * (P.field || 1) / 47 : 1, FIT = G && floorFit(NAME), LV = G ? 'levels/' + NAME + '/' : null,
+const D = __dirname + '/../', G = P.grid && require(P.room ? '../room.js' : '../overview.js').level(NAME),
+      UNIT = G ? G.g.sx * (P.field || 1) / 47 : 1, FIT = G && floorFit(NAME), LV = G ? DIR + '/' + NAME + '/' : null,
       q = Zb.load(D + (G ? LV : 'tla/') + NAME + '.zbf'), {w, h} = q, N = w * h, bg = rd(D + (G ? LV + 'o.png' : P.bg));
 if (G) {
-    P.lev = 'levels/' + NAME;
+    P.lev = DIR + '/' + NAME;
     P.ziemia = G.g.z / UNIT;
 }
+if (G && G.map) {
+    P.orto = 1;
+    P.oz = [ -2 * G.plane, G.plane ];
+}
+const [H0, HK] = G && G.map ? [ G.g0, G.per ] : [ 60672, 135.8 ];
 const ORTO = () => {
     const R = [ .866025, 0, -.5, .353553, -.707107, .612372, .353553, .707107, .612372 ];
     return {
@@ -632,8 +640,10 @@ const ORTO = () => {
     };
 };
 const K = P.kamera ? Object.assign({}, require(P.kamera), {S : .0057, za : 242980.1, zb : 244216.4, SX : 0, SY : 122})
-          : P.orto ? ORTO()
-                   : KL(D + P.lev + '/' + NAME + '.lev', D + (G ? LV : 'tla/') + NAME + '.cfg', w, h, UNIT);
+          : P.orto
+              ? ORTO()
+              : KL(D + P.lev + '/' + NAME + '.lev', D + (P.room ? 'rooms/none.cfg' : (G ? LV : 'tla/') + NAME + '.cfg'),
+                    w, h, UNIT, G && G.camera);
 if (G) {
     K.za = FIT.fit[0];
     K.zb = FIT.fit[1];
@@ -644,7 +654,7 @@ if (P.orto) {
         const d = q.z[i];
         if (!d)
             continue;
-        const y = i / w | 0, hh = (60672 - d) / 135.8;
+        const y = i / w | 0, hh = (H0 - d) / HK;
         q.z[i] = 0;
         q.zf = q.zf || new Float32Array(N);
         q.zf[i] = 5000 + y + 1.41421 * hh;
@@ -655,7 +665,7 @@ if (P.zab) {
     K.zb = P.zab[1];
     K.zc = z => (z - K.za) / K.zb;
 }
-const U = P.orto ? 1.41421 / 135.8 : 1;
+const U = P.orto ? 1.41421 / HK : 1;
 let v = P.orto ? q.zf : Float32Array.from(q.z), v0 = v.slice();
 for (let it = 0; it < 60; it++) {
     const o = new Float32Array(N);
@@ -687,6 +697,13 @@ for (let it = 0; it < 60; it++) {
     v = o;
 }
 // The floor of a level with a grid is made flat (the depth map has only 256 steps) and pixels without depth get the floor or the farthest depth.
+const MAP = G && G.map;
+const storey = (x, y, a) => {
+    const c = G.cell(x >> 3, y >> 3);
+    return c !== null && Math.abs(c - a) < 17
+               ? c
+               : G.floors.reduce((p, f) => Math.abs(f - a) < Math.abs(p - a) ? f : p, G.floors[0]);
+};
 if (G) {
     let far = 1e9;
     const inside = (list, x, y) => (list || []).some(r => x >= r[0] && y >= r[1] && x < r[2] && y < r[3]);
@@ -695,13 +712,14 @@ if (G) {
             far = Math.min(far, v[i] = K.za + K.zb * FIT.zc(v[i]));
     for (let i = 0; i < N; i++) {
         const x = i % w, y = i / w | 0, z = K.zc(v[i] || far), a = K.unproj(x, y, z)[2],
-              dz = (K.unproj(x, y, z + 1e-3)[2] - a) / 1e-3, floor = K.za + K.zb * (z + (P.ziemia - a) / dz);
+              dz = (K.unproj(x, y, z + 1e-3)[2] - a) / 1e-3, ground = G.map ? storey(x, y, a) : P.ziemia,
+              floor = K.za + K.zb * (z + (ground - a) / dz);
         if (!v[i])
             v[i] = dz > 0 ? Math.max(far, floor) : far;
-        else if (a < P.ziemia - 60 && inside(P.hole, x, y))
+        else if (a < ground - 60 && inside(P.hole, x, y))
             v[i] = floor;
         else {
-            const low = inside(P.flat, x, y) ? 60 : 9, t = Math.max(0, Math.min(1, (Math.abs(a - P.ziemia) - low) / 8)),
+            const low = inside(P.flat, x, y) ? 60 : 9, t = Math.max(0, Math.min(1, (Math.abs(a - ground) - low) / 8)),
                   k = t * t * (3 - 2 * t);
             v[i] = floor * (1 - k) + v[i] * k;
         }
@@ -754,7 +772,7 @@ for (let i = 0; i < N; i += 7) {
     const z = Math.round(K.unproj(i % w, (i / w | 0), K.zc(v[i]))[2]);
     hist[z] = (hist[z] || 0) + 1;
 }
-const GZ = P.ziemia || +Object.entries(hist).sort((a, b) => b[1] - a[1])[0][0];
+const GZ = P.ziemia || (G && G.map) ? P.ziemia : +Object.entries(hist).sort((a, b) => b[1] - a[1])[0][0];
 const at = (u, vv, o) => {
     const p = K.unproj(u, vv, K.zc(v[vv * w + u]));
     return p.map((c, i) => c + o[i]);
@@ -772,7 +790,13 @@ const ray = (u, vv, H) => {
     const a = K.unproj(u, vv, -1), b = K.unproj(u, vv, -2), t = (H - a[2]) / (b[2] - a[2]);
     return a.map((c, i) => c + (b[i] - c) * t);
 };
-const LS = P.lampy(at, off, nd, ray, {G, GZ, UNIT, w, h, K, v});
+const ground = (x, y) => {
+    if (!G || !G.map)
+        return GZ;
+    const a = at(Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y)), [ 0, 0, 0 ])[2], s = storey(x, y, a);
+    return Math.abs(s - a) < 17 ? s : a;
+};
+const LS = P.lampy(at, off, nd, ray, {G, GZ, UNIT, w, h, K, v, ground});
 const mur = (t, p) => {
     const [A, B] = t.map(q => ray(q[0], q[1], GZ)), n = [ A[1] - B[1], B[0] - A[0] ], q = Math.hypot(...n),
               d = (n[0] * A[0] + n[1] * A[1]) / q, k = (n[0] * p[0] + n[1] * p[1]) / q < d ? -1 : 1;
@@ -829,14 +853,14 @@ for (const l of LS) {
     console.log(l.n.padEnd(20), 'swiat', l.p.map(c => c.toFixed(0)).join(), '-> tlo', p[0].toFixed(0), p[1].toFixed(0));
 }
 // Share of the floor inside each cone that the lamp sees; the shader clamps rays that leave the picture to its edge, so an off-screen lamp can end up in the dark.
-if (!P.orto) {
+if (!P.orto || (G && G.map)) {
     const zw = 1 / Math.hypot(...K.unproj(w / 2, h / 2, -1).map((c, i) => c - K.unproj(w / 2, h / 2, -2)[i]));
     for (const l of LS) {
         let n = 0, ok = 0;
         for (let y = 8; y < h; y += 24)
             for (let x = 8; x < w; x += 24) {
                 const G = K.unproj(x, y, K.zc(v[y * w + x]));
-                if (Math.abs(G[2] - GZ) > 12)
+                if (Math.abs(G[2] - (l.fz === undefined ? GZ : l.fz)) > 12)
                     continue;
                 const e = G.map((c, i) => c - l.p[i]), D = Math.hypot(...e);
                 if (D > l.r ||
@@ -865,7 +889,7 @@ if (!P.orto) {
 }
 // SHAPE=file: strength of every lamp on a grid of 4 background pixels with the background's own shadows, for lamp_try.js.
 // JSON line {w, h, lamps}, then float32 grids: height above the floor, one per lamp. SHADE=0 leaves the shadows out.
-if (process.env.SHAPE && !P.orto) {
+if (process.env.SHAPE && (!P.orto || (G && G.map))) {
     const S = 4, W = Math.ceil(w / S), H = Math.ceil(h / S),
           zw = 1 / Math.hypot(...K.unproj(w / 2, h / 2, -1).map((c, i) => c - K.unproj(w / 2, h / 2, -2)[i])),
           up = new Float32Array(W * H), out = LS.map(() => new Float32Array(W * H)),
@@ -879,7 +903,7 @@ if (process.env.SHAPE && !P.orto) {
                 continue;
             }
             const G = K.unproj(X, Y, dep(X, Y)), a0 = K.proj(G);
-            up[i] = G[2] - GZ;
+            up[i] = G[2] - (MAP ? storey(X, Y, G[2]) : GZ);
             LS.forEach((l, n) => {
                 const e = G.map((c, j) => c - l.p[j]), D = Math.hypot(...e), u = (D / l.r) ** 2,
                       wl = l.sciana && mur(l.sciana, l.p);

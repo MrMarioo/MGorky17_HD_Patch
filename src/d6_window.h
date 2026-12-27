@@ -159,10 +159,28 @@ static FARPROC d6_export(const char* n) {
 static void mv_keep_window(void);
 static void mv_load(void);
 
+static int d6_file(const char* name) {
+    char p[MAX_PATH];
+    _snprintf(p, MAX_PATH, "%s%s", g_dir, name);
+    return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES;
+}
+
+// Without dgVoodoo the DirectDraw of Windows would get a game it cannot draw, so the player is told what is wrong instead.
+static void d6_give_up(void) {
+    logf("WLASNY: Direct3D 11 nie ruszyl, a w folderze gry nie ma dgVoodoo, koniec");
+    MessageBoxW(NULL,
+        L"Nie uda\x0142o si\x0119 uruchomi\x0107 Direct3D 11.\n\nZaktualizuj sterownik karty graficznej i uruchom "
+        L"gr\x0119 ponownie. Szczeg\x00F3\x0142y s\x0105 w pliku g17mod.log w folderze gry.",
+        L"Gorky 17 HD", MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
+    ExitProcess(1);
+}
+
 // Fails when dgVoodoo is to be used.
 static HRESULT d6_open(void** dd) {
     HRESULT hr = d6.on ? d6_create(dd) : DDERR_GENERIC;
     if (FAILED(hr) && d6.on) {
+        if (!d6_file("DDraw.dll"))
+            d6_give_up();
         d6.on = 0;
         logf("WLASNY: wlasny renderer nie ruszyl, rysuje dgVoodoo");
     }
@@ -172,13 +190,12 @@ static HRESULT d6_open(void** dd) {
 }
 
 static void d6_install(HMODULE exe) {
-    char p[MAX_PATH];
     InitializeCriticalSection(&d6.cs);
-    _snprintf(p, MAX_PATH, "%smod\\wlasny_renderer", g_dir);
-    d6.on = GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES;
-    logf("WLASNY: %s", d6.on ? "wlasny renderer wlaczony (plik mod\\wlasny_renderer)" : "rysuje dgVoodoo");
+    d6.on = !d6_file("mod\\stary_renderer");
+    logf("WLASNY: %s", d6.on ? "wlasny renderer wlaczony" : "wylaczony plikiem mod\\stary_renderer, rysuje dgVoodoo");
     if (!d6.on)
         return;
+    rt_hard = d6.hard = d6_file("mod\\stara_glebia");
     SetProcessDPIAware();
     mv_load();
     iat_hook(exe, "USER32.dll", "GetCursorPos", (void*)h_GetCursorPos, (void**)&o_GetCursorPos);

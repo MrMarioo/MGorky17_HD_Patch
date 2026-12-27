@@ -556,7 +556,7 @@ static void d6_bind(DWORD flags, D3D11_PRIMITIVE_TOPOLOGY topo) {
     for (int i = 0; i < 2; i++) {
         const DWORD* t = d6.ts[i];
         D6Surf* s = d6.tx[i];
-        sv[i] = s ? s->top->srv : NULL;
+        sv[i] = s && s->top->gen == d6.gen ? s->top->srv : NULL;
         sm[i] = d6_sampler(t[D3DTSS_ADDRESSU], t[D3DTSS_ADDRESSV]);
         c.col[i][0] = t[D3DTSS_COLOROP];
         c.col[i][1] = t[D3DTSS_COLORARG1];

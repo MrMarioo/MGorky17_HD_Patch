@@ -14,7 +14,12 @@ static int __fastcall h_BgLoad(BYTE* o, void* edx, const char* name, int loose) 
         *loaded = 0;
     }
     seen = view;
-    return o_BgLoad(o, edx, name, loose);
+    int r = o_BgLoad(o, edx, name, loose);
+    if (strcmp(g_level, loaded)) {
+        lstrcpynA(g_level, loaded, sizeof g_level);
+        logf("TLO: na ekranie %s, plansza gry %s", g_level, (const char*)0x59270C);
+    }
+    return r;
 }
 
 static void background_fix(void) {

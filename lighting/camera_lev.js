@@ -1,8 +1,11 @@
 // k: world units of the game in one unit of the result.
 // Level camera from .lev (initCamera) and the background .cfg (v, t, tl). Formulas from 0x42d173, 0x4415d0 and 0x41cf89; world scale cameraScale or 0.0057 (0x4216e0).
 const fs = require('fs');
-module.exports = (lev, cfg, W, H, k = 1) => {
+// own: {M, T} read from the running game, for cameras with a roll (camBan)
+module.exports = (lev, cfg, W, H, k = 1, own = null) => {
     const L = fs.readFileSync(lev, 'latin1'), g = k => +L.match(new RegExp('\\b' + k + '\\s*=\\s*([-\\d.]+)'))[1];
+    // the game divides the vertical scale by aspectRatio (1 when the level has none)
+    const ar = L.match(/^[ \t]*aspectRatio\s*=\s*([\d.]+)/m), aspect = ar && +ar[1] > 0 ? +ar[1] : 1;
     const cs = L.match(/\bcameraScale\s*=\s*([\d.]+)/), S = (cs && +cs[1] > 0 ? +cs[1] : .0057) * k;
     const C = Object.fromEntries(
         fs.readFileSync(cfg, 'latin1').split(/\r?\n/).filter(Boolean).map(l => l.trim().split(/\s+/)).map(([ k,
@@ -14,9 +17,10 @@ module.exports = (lev, cfg, W, H, k = 1) => {
           };
     const b = nd(e.map((x, i) => x - a[i])), r = nd([ b[2], 0, -b[0] ]),
           u = [ b[1] * r[2] - b[2] * r[1], b[2] * r[0] - b[0] * r[2], b[0] * r[1] - b[1] * r[0] ];
-    const t = Math.tan(ang * Math.PI / 360), sz = 1 / (1 - back), sx = sz * W / (640 * t), sy = sz * W / (480 * t);
-    const M = [...r.map(x => x * sx), ...u.map(x => x * sy), ...b.map(x => x * sz) ],
-          T = [ 0, 1, 2 ].map(i => -(M[i * 3] * e[0] + M[i * 3 + 1] * e[1] + M[i * 3 + 2] * e[2]));
+    const t = Math.tan(ang * Math.PI / 360), sz = 1 / (1 - back), sx = sz * W / (640 * t),
+          sy = sz * W / (480 * t * aspect);
+    const M = own ? own.M : [...r.map(x => x * sx), ...u.map(x => x * sy), ...b.map(x => x * sz) ],
+          T = own ? own.T : [ 0, 1, 2 ].map(i => -(M[i * 3] * e[0] + M[i * 3 + 1] * e[1] + M[i * 3 + 2] * e[2]));
     const D = Math.hypot(C.vx - C.tx, C.vy - C.ty, C.vz - C.tz), sl = 65536 / C.tl * 0.99063, za = sl * (D + C.tl),
           zb = sl / sz, SX = W / 2 - 320, SY = H / 2 - 240;
     const inv = (() => {
