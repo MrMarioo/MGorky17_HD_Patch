@@ -4,7 +4,7 @@ A graphics mod for **Gorky 17** (1999, Steam version): new character models, sha
 
 - **Lighting:** lamps, shadows and character-on-character shadows computed on the GPU (Direct3D 11), on all 44 battles and 23 walking maps
 - **Fire:** shots, explosions and burning characters light up their surroundings
-- **Models:** remade heroes, monsters and weapons that use the original skeletons and animations
+- **Models:** 97 remade heroes, monsters, other characters, weapons and props that use the original skeletons and animations
 - **Backgrounds:** sharper battle backgrounds, as close to the originals as possible
 - **Interface:** sharp text, panels, inventory icons and portraits, window mode and resolution in the options menu
 - **Speed:** smooth 60 fps movement, faster skinning, textures loaded on demand
@@ -21,6 +21,8 @@ The program is not signed, so Windows may warn you about an unknown publisher: c
 
 Run the setup program again after using "Verify integrity of game files" in Steam, because that restores the original `gorky17.exe`.
 
+The new models are also available separately for modders, as `Gorky17_HD_Models.zip`. You do not need it to play.
+
 To remove the mod, use **Gorky 17 HD** in Windows settings (Apps) or `Gorky17_HD_Uninstall.exe` in the game folder. Saved games stay.
 
 ## Folders
@@ -28,14 +30,14 @@ To remove the mod, use **Gorky 17 HD** in Windows settings (Apps) or `Gorky17_HD
 | Folder | What is inside |
 |---|---|
 | `src/` | The engine patch (`winmm.dll`), written in C. Start with `g17mod.c` |
-| `lighting/` | Shaders, character renderer (`gpu/rys/`), lamp layouts for each map (`gpu/level2.js`) |
+| `lighting/` | Shaders, character renderer (`gpu/rys/`), lamp layouts (`gpu/level2.js`, `gpu/level_lamps.js`) |
 | `tools/` | Converters and checks for the game's model, texture and animation formats (Node.js) |
-| `models/` | Build scripts for each character and weapon |
+| `models/` | Build scripts for characters, weapons and props |
 | `textures/` | Texture scripts and the packer (`pack_all.ps1`) |
-| `icons/` | Scripts that build inventory icons and portraits |
-| `effects/` | Fire and explosion frames |
+| `icons/` | Scripts that build icons, portraits, panels, letters and the cursor |
+| `effects/` | Scripts that convert fire and explosion frames |
 | `installer/` | Setup program and the scripts that pack the mod files |
-| `steam/` | Before and after comparison images |
+| `steam/` | Scripts that render the before and after images |
 
 ## This repository holds code only
 
@@ -68,7 +70,7 @@ Every merge to `main` makes GitHub Actions build the patch and `Gorky17_HD_Setup
 
 **No original game archives in the package.** The mod changes 339 of the 1710 files in `other.dat` and 140 of the 167 in `sprite.dat`. The package holds only those. The setup program takes the rest from the player's own copy and checks the result.
 
-**Models for modders.** `Gorky17_HD_Models.zip` (782 MB) has the 97 new models (`.msh`, the format of the game) and their 97 textures (PNG). It is published next to the setup program. Players do not need it.
+**Models for modders.** `Gorky17_HD_Models.zip` (782 MB) has the 97 new models (`.msh`, the format of the game) and their 97 textures (PNG). It is published next to the setup program.
 
 After changing models, textures, icons or lighting:
 
