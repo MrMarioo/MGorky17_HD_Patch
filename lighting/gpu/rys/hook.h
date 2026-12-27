@@ -5,6 +5,9 @@
 #define RHG(a, t) (*(t*)(a))
 #define RH_MAX 96
 #define RH_PARTS 16
+#ifndef RH_UNIT
+#define RH_UNIT() 1.f  // game world units in one unit of the level file
+#endif
 typedef int(__fastcall* RhModel)(BYTE* mod, void* edx, DWORD* pose, int idx, int flat, int a0, int a1);
 
 typedef struct {
@@ -88,6 +91,8 @@ static void rh_cam(RyCam* c) {
     memcpy(c->PT, (void*)0x5B2A50, 12);
     memcpy(c->V, (void*)0x620A28, 36);
     memcpy(c->VT, (void*)0x620A18, 12);
+    for (int i = 0; i < 9; i++)
+        c->V[i] *= RH_UNIT();
     c->cx = RHG(0x545594, float);
     c->cy = RHG(0x545590, float);
     c->sx = RHG(0x54559C, float);
@@ -140,11 +145,13 @@ static int rh_no(BYTE* mod, int a0, const char* why) {
     seen[n].m = mod;
     seen[n++].w = why;
     int t = rh_tex(mod, a0), k = 0;
-    const char* o = t >= 0 && t < 512 ? RHG(0x54A5DC + t * 4, const char*) : NULL;
+    const char* o = t >= 0 && t < 512 && RHG(0x54A5DC + t * 4, BYTE*)
+                        ? RHG(RHG(0x54A5DC + t * 4, BYTE*) + 0x24, const char*)
+                        : NULL;
     char s[61];
     if (o)
-        for (; k < 60 && o[0x24 + k] >= 32 && o[0x24 + k] < 127; k++)
-            s[k] = o[0x24 + k];
+        for (; k < 60 && o[k] >= 32 && o[k] < 127; k++)
+            s[k] = o[k];
     s[k] = 0;
     ry_log("POSTACIE: %s rysuje gra: %s", k ? s : "model bez nazwy", why);
     return 0;
@@ -401,10 +408,13 @@ static void rh_actors(void) {
             }
             break;
         }
-        int nd = ry.nd_;
+        int nd = ry.nd_, it = rh.n;
         ((void(__fastcall*)(void*, void*))vt[0x50 / 4])(o, 0);
         rh.all++;
-        if (ry.nd_ > nd)
+        if (ry.nd_ > nd) {
+            int t = rh.n > it ? rh_tex(rh.it[it].mod, rh.it[it].a0) : -1;
+            ry.g[rh.grp].name = rh_loaded(t) ? RHG(RHG(0x54A5DC + t * 4, BYTE*) + 0x24, const char*) : NULL;
             ry.g[rh.grp++].who = o;
+        }
     }
 }

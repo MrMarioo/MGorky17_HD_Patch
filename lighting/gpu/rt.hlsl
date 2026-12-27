@@ -69,7 +69,7 @@ static const float3 FU[6] = {
     float3(0, 0, 1), float3(0, 0, 1), float3(0, 0, 1), float3(0, 0, 1), float3(0, 1, 0), float3(0, 1, 0)};
 #ifdef RYS
 float smVis(int l, float3 P, float3 L, float D) {
-    return 1 - saturate((1 - cienPostaci(l, P, Lc[l].w * CIEN_SRC, float2(1.0 + D * 0.002, 1.0))) * CIEN_MOC);
+    return 1 - saturate((1 - cienPostaci(l, P, Lc[l].w * CIEN_SRC, float2(1.0 + D * 0.002, 1.0), 1)) * CIEN_MOC);
 }
 #else
 float smVis(int l, float3 P, float3 L, float D) {

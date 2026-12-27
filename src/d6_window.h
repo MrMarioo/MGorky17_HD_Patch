@@ -9,7 +9,7 @@ static BOOL(WINAPI* o_PostMessageA)(HWND, UINT, WPARAM, LPARAM);
 
 static int d6_scaled(RECT* q) {
     RECT r;
-    if (!d6.on || !d6.full || !d6.wnd || !GetClientRect(d6.wnd, &r) || r.right < 1 || r.bottom < 1)
+    if (!d6.on || !d6.wnd || !GetClientRect(d6.wnd, &r) || r.right < 1 || r.bottom < 1)
         return 0;
     *q = d6_frame(r.right, r.bottom);
     return 1;
@@ -48,7 +48,7 @@ static BOOL WINAPI h_SetCursorPos(int x, int y) {
 
 static BOOL d6_clip(int in) {
     RECT q;
-    if (!in || !d6_scaled(&q))
+    if (!in || d6.border || !d6_scaled(&q))
         return o_ClipCursor(NULL);
     MapWindowPoints(d6.wnd, NULL, (POINT*)&q, 2);
     return o_ClipCursor(&q);
@@ -85,8 +85,11 @@ static BOOL WINAPI h_PostMessageA(HWND w, UINT m, WPARAM a, LPARAM b) {
     return o_PostMessageA(w, m, a, b);
 }
 
+// In a window the game would set up its whole display again for every new size; the picture is scaled here instead.
 static LRESULT CALLBACK d6_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     RECT q;
+    if (m == WM_SIZE && !d6.full)
+        return 0;
     if (d6_mouse(m) && d6_scaled(&q)) {
         POINT p = {(short)LOWORD(b), (short)HIWORD(b)};
         d6_to_game(&q, &p);
@@ -99,6 +102,7 @@ static LRESULT CALLBACK d6_proc(HWND w, UINT m, WPARAM a, LPARAM b) {
 }
 
 // Full screen is a borderless window over the whole monitor: no mode change and nothing to restore after Alt+Tab.
+// The game has just made it topmost (0x4058BE); with d6.border it becomes an ordinary window again.
 static void d6_take_window(HWND w, int full) {
     if (d6.wnd != w) {
         D6_REL(d6.scv);
@@ -113,29 +117,47 @@ static void d6_take_window(HWND w, int full) {
     m.cbSize = sizeof m;
     GetMonitorInfoA(MonitorFromWindow(w, MONITOR_DEFAULTTOPRIMARY), &m);
     SetWindowLongA(w, GWL_STYLE, (GetWindowLongA(w, GWL_STYLE) & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
-    SetWindowPos(w, HWND_TOP, m.rcMonitor.left, m.rcMonitor.top, m.rcMonitor.right - m.rcMonitor.left,
-        m.rcMonitor.bottom - m.rcMonitor.top, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+    SetWindowPos(w, d6.border ? HWND_NOTOPMOST : HWND_TOP, m.rcMonitor.left, m.rcMonitor.top,
+        m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top, SWP_FRAMECHANGED | SWP_NOACTIVATE);
     d6_clip(GetForegroundWindow() == w);
-    logf("WLASNY: okno bez ramki %ldx%ld", m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top);
+    logf("WLASNY: %s %ldx%ld", d6.border ? "okno bez ramek" : "pelny ekran", m.rcMonitor.right - m.rcMonitor.left,
+        m.rcMonitor.bottom - m.rcMonitor.top);
 }
 
 typedef BOOL(CALLBACK* D6Enum_t)(GUID*, char*, char*, void*, HMONITOR);
 
 static HRESULT WINAPI d6_EnumerateEx(D6Enum_t f, void* user, DWORD flags) {
-    f(NULL, (char*)"dgVoodoo DX API Layer", (char*)"display", user, NULL);
+    f(NULL, (char*)D6_DRIVER, (char*)"display", user, NULL);
     return DD_OK;
 }
 
 typedef BOOL(CALLBACK* D6EnumA_t)(GUID*, char*, char*, void*);
 
 static HRESULT WINAPI d6_Enumerate(D6EnumA_t f, void* user) {
-    f(NULL, (char*)"dgVoodoo DX API Layer", (char*)"display", user);
+    f(NULL, (char*)D6_DRIVER, (char*)"display", user);
     return DD_OK;
+}
+
+// Only the text in the driver window changes: the game saves the reported name in the registry and must find it again.
+// Select-string matches prefixes, so no entry may start like another one.
+static LRESULT(WINAPI* o_SendDlgItemMessageA)(HWND, int, UINT, WPARAM, LPARAM);
+
+static LRESULT WINAPI h_SendDlgItemMessageA(HWND w, int id, UINT m, WPARAM a, LPARAM b) {
+    if (d6.on && b && (m == LB_ADDSTRING || m == LB_SELECTSTRING)) {
+        if (!strcmp((char*)b, D6_DRIVER "/" D6_HAL))
+            b = (LPARAM) "Gorky 17 HD";
+        else if (!strcmp((char*)b, D6_DRIVER "/" D6_RGB))
+            b = (LPARAM)D6_RGB;
+    }
+    return o_SendDlgItemMessageA(w, id, m, a, b);
 }
 
 static FARPROC d6_export(const char* n) {
     return d6.on && !strcmp(n, "DirectDrawEnumerateExA") ? (FARPROC)d6_EnumerateEx : NULL;
 }
+
+static void mv_keep_window(void);
+static void mv_load(void);
 
 // Fails when dgVoodoo is to be used.
 static HRESULT d6_open(void** dd) {
@@ -144,6 +166,8 @@ static HRESULT d6_open(void** dd) {
         d6.on = 0;
         logf("WLASNY: wlasny renderer nie ruszyl, rysuje dgVoodoo");
     }
+    if (SUCCEEDED(hr))
+        mv_keep_window();
     return hr;
 }
 
@@ -156,11 +180,13 @@ static void d6_install(HMODULE exe) {
     if (!d6.on)
         return;
     SetProcessDPIAware();
+    mv_load();
     iat_hook(exe, "USER32.dll", "GetCursorPos", (void*)h_GetCursorPos, (void**)&o_GetCursorPos);
     iat_hook(exe, "USER32.dll", "SetCursorPos", (void*)h_SetCursorPos, (void**)&o_SetCursorPos);
     iat_hook(exe, "USER32.dll", "ClipCursor", (void*)h_ClipCursor, (void**)&o_ClipCursor);
     iat_hook(exe, "USER32.dll", "ScreenToClient", (void*)h_ScreenToClient, (void**)&o_ScreenToClient);
     iat_hook(exe, "USER32.dll", "ClientToScreen", (void*)h_ClientToScreen, (void**)&o_ClientToScreen);
     iat_hook(exe, "USER32.dll", "PostMessageA", (void*)h_PostMessageA, (void**)&o_PostMessageA);
+    iat_hook(exe, "USER32.dll", "SendDlgItemMessageA", (void*)h_SendDlgItemMessageA, (void**)&o_SendDlgItemMessageA);
     iat_hook(exe, "DDRAW.dll", "DirectDrawEnumerateA", (void*)d6_Enumerate, NULL);
 }

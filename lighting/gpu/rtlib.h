@@ -3,6 +3,7 @@
 #include <dxgi.h>
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "dxguid.lib")
+#include "flicker.h"
 #include "rt_cs.h"
 #include "rt_cs2.h"
 #include "rt_cs3.h"
@@ -39,8 +40,11 @@ static struct {
     float M[9], T[3], S, za, zb, gz, ot, kd;
     int orto;
     float oz[2], mz[2], cienbl, podl;
+    float k;  // game world units in one unit of this module
     RtLight L[RT_MAXL];
     float sc[RT_MAXL][3];
+    int fm[RT_MAXL];    // flicker.h: kind of every lamp
+    float fk[RT_MAXL];  // and its strength in this frame
     ID3D11Device* dev;
     ID3D11DeviceContext* ctx;
     ID3D11ComputeShader *cs, *cs2, *cs3;
@@ -89,6 +93,12 @@ static float rt_sqrt(float x) {
     }
     __asm { fstp r }
     return r;
+}
+
+// The levels are built at scales from 11 to 440 units per field. A version 9 file is written in units in which a character has the same size as
+// on the port levels, so that the distances in the shaders fit; positions and sizes read from the game are divided by this, written ones multiplied.
+static float rt_unit(void) {
+    return rt.on && rt.k > 0 ? rt.k : 1;
 }
 
 static void rt_proj(const float* w, float* o) {
@@ -434,6 +444,7 @@ static int rt_mesh_shadows(void) {
 }
 
 static void rt_log(const char* f, ...);
+#include "gpu_marks.h"
 
 static void rt_fail(const char* why, HRESULT hr) {
     rt.on = 0;
@@ -724,10 +735,14 @@ static int rt_init(const char* file) {
     rt.oz[1] = 0;
     rt.cienbl = 0;
     rt.podl = 1;
+    memset(rt.fm, 0, sizeof rt.fm);
+    for (int l = 0; l < RT_MAXL; l++)
+        rt.fk[l] = 1;
+    rt.k = 1;
     memset(rt.sc, 0, sizeof rt.sc);
     float hd[15];
     int cs[2];
-    if (fread(mg, 1, 4, f) != 4 || memcmp(mg, "G17L", 4) || fread(&ver, 4, 1, f) != 1 || (ver < 1 || ver > 8) ||
+    if (fread(mg, 1, 4, f) != 4 || memcmp(mg, "G17L", 4) || fread(&ver, 4, 1, f) != 1 || (ver < 1 || ver > 10) ||
         fread(&w, 4, 1, f) != 1 || fread(&h, 4, 1, f) != 1 || w > 4096 || h > 4096 || fread(hd, 4, 15, f) != 15 ||
         fread(cs, 4, 2, f) != 2 || (ver >= 2 && fread(&rt.gz, 4, 1, f) != 1) ||
         (ver >= 3 && fread(&rt.ot, 4, 1, f) != 1) || (ver >= 4 && fread(&rt.kd, 4, 1, f) != 1) ||
@@ -742,7 +757,8 @@ static int rt_init(const char* file) {
     unsigned nl = 0;
     int ok = dep && gn && fread(dep, 4, w * h, f) == w * h && fread(gn, 1, w * h, f) == w * h &&
              fread(&nl, 4, 1, f) == 1 && nl <= RT_MAXL && fread(rt.L, sizeof(RtLight), nl, f) == nl &&
-             (ver < 7 || fread(rt.sc, 12, nl, f) == nl) && (ver < 8 || fread(&rt.podl, 4, 1, f) == 1);
+             (ver < 7 || fread(rt.sc, 12, nl, f) == nl) && (ver < 8 || fread(&rt.podl, 4, 1, f) == 1) &&
+             (ver < 9 || (fread(&rt.k, 4, 1, f) == 1 && rt.k > 0)) && (ver < 10 || fread(rt.fm, 4, nl, f) == nl);
     fclose(f);
     if (!ok) {
         free(dep);
@@ -846,6 +862,8 @@ static int rt_init(const char* file) {
 static void (*rt_cien)(ID3D11DeviceContext*);
 static ID3D11ComputeShader* rt_csc;
 
+static unsigned rt_ms;  // fixed time for the lamps, 0 = the clock
+
 static int rt_light(const WORD* buf, int pitch, int sx, int sy) {
     RtCB c;
     memset(&c, 0, sizeof c);
@@ -880,17 +898,19 @@ static int rt_light(const WORD* buf, int pitch, int sx, int sy) {
         if (l < rt.nl)
             memcpy(c.Lk[l] + 1, rt.sc[l], 12);
     }
+    unsigned ms = rt_ms ? rt_ms : GetTickCount();
     for (int l = 0; l < rt.nl; l++) {
         RtLight* L = &rt.L[l];
+        rt.fk[l] = rt.pre ? fl_strength(rt.fm[l], l, ms) : 1;
         memcpy(c.Lp[l], L->p, 12);
         c.Lp[l][3] = L->r;
         for (int k = 0; k < 3; k++)
-            c.Lc[l][k] = L->c[k] * L->m;
+            c.Lc[l][k] = L->c[k] * L->m * rt.fk[l];
         c.Lc[l][3] = L->s;
         memcpy(c.Ld[l], L->d, 12);
         c.Ld[l][3] = (L->d[0] || L->d[1] || L->d[2]) ? L->c0 : 0;
         c.Lx[l][0] = L->c1;
-        c.Lx[l][1] = L->g;
+        c.Lx[l][1] = L->g * rt.fk[l];
     }
     c.Lx[0][2] = rt.gz;
     c.Lx[0][3] = rt.ot;
@@ -945,8 +965,10 @@ static int rt_light(const WORD* buf, int pitch, int sx, int sy) {
     ID3D11UnorderedAccessView* uv[4] = {rt.uout, rt.uba, rt.ubb, rt.ust};
     ID3D11DeviceContext_CSSetUnorderedAccessViews(rt.ctx, 0, 4, uv, NULL);
     ID3D11DeviceContext_Dispatch(rt.ctx, 80 * rt.sk, 60 * rt.sk, 1);
+    GPU_MARK(7);
     ID3D11DeviceContext_CSSetShader(rt.ctx, rt.cs2, NULL, 0);
     ID3D11DeviceContext_Dispatch(rt.ctx, 80 * rt.sk, 60 * rt.sk, 1);
+    GPU_MARK(8);
     if (rt_cien) {
         ID3D11ShaderResourceView* z[3] = {0};
         ID3D11SamplerState* q = NULL;

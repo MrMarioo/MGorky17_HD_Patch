@@ -220,17 +220,21 @@ static void* d6_vd4[28] = {(void*)d4_QI, (void*)d4_AddRef, (void*)d4_Release, (v
 static const GUID d6_hal = {0x84E63DE0, 0x46AA, 0x11CF, {0x81, 0x6F, 0x00, 0x00, 0xC0, 0x20, 0x15, 0x6E}};
 static const GUID d6_rgb = {0xA4665C60, 0x2673, 0x11CF, {0xA3, 0x1A, 0x00, 0xAA, 0x00, 0xB9, 0x33, 0x56}};
 
-// The names are the ones dgVoodoo reports: the game keeps "driver/device" in the registry and asks again when it finds no match.
+// The names are the ones dgVoodoo reports: the game keeps "driver/device" in the registry and looks for it in this list.
+#define D6_DRIVER "dgVoodoo DX API Layer"
+#define D6_HAL "Direct3D HAL"
+#define D6_RGB "RGB Emulation"
+
 static D6API d3_EnumDevices(void* p, LPD3DENUMDEVICESCALLBACK f, void* user) {
     DWORD a[63], b[63];
     memcpy(a, d6_rgb_hal, sizeof a);
     memcpy(b, d6_rgb_hel, sizeof b);
-    if (f((GUID*)&d6_rgb, (char*)"dgVoodoo Emulated RGB Device", (char*)"RGB Emulation", (D3DDEVICEDESC*)a,
-            (D3DDEVICEDESC*)b, user) == D3DENUMRET_CANCEL)
+    if (f((GUID*)&d6_rgb, (char*)"dgVoodoo Emulated RGB Device", (char*)D6_RGB, (D3DDEVICEDESC*)a, (D3DDEVICEDESC*)b,
+            user) == D3DENUMRET_CANCEL)
         return DD_OK;
     memcpy(a, d6_hal_hal, sizeof a);
     memcpy(b, d6_hal_hel, sizeof b);
-    f((GUID*)&d6_hal, (char*)"dgVoodoo Hardware Accelerated Device", (char*)"Direct3D HAL", (D3DDEVICEDESC*)a,
+    f((GUID*)&d6_hal, (char*)"dgVoodoo Hardware Accelerated Device", (char*)D6_HAL, (D3DDEVICEDESC*)a,
         (D3DDEVICEDESC*)b, user);
     return DD_OK;
 }

@@ -11,6 +11,8 @@ struct Kafel {
     float2 o;
     float n;
     float lim;  // tile origin and size in texels, accepted part of the field of view (below 1 for cube faces)
+    float3 sh;
+    float pad;  // from the soles to the floor seen under them
 };
 #ifndef KA_T
 #define KA_T t8
@@ -62,9 +64,11 @@ float kafVis(Kafel k, float3 P, float src, float2 bias) {
     return o / 16;
 }
 
-float cienPostaci(int l, float3 P, float src, float2 bias) {
+// floorShift: 1 for the background, whose shadows start where the soles are seen on the floor.
+float cienPostaci(int l, float3 P, float src, float2 bias, float floorShift) {
     uint2 t = KL[l];
     float v = 1;
-    [loop] for (uint i = 0; i < t.y && v > 0.01; i++) v *= kafVis(KA[t.x + i], P, src, bias);
+    [loop] for (uint i = 0; i < t.y && v > 0.01; i++) v *=
+        kafVis(KA[t.x + i], P - KA[t.x + i].sh * floorShift, src, bias);
     return v;
 }

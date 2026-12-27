@@ -1,8 +1,9 @@
+// k: world units of the game in one unit of the result.
 // Level camera from .lev (initCamera) and the background .cfg (v, t, tl). Formulas from 0x42d173, 0x4415d0 and 0x41cf89; world scale cameraScale or 0.0057 (0x4216e0).
 const fs = require('fs');
-module.exports = (lev, cfg, W, H) => {
+module.exports = (lev, cfg, W, H, k = 1) => {
     const L = fs.readFileSync(lev, 'latin1'), g = k => +L.match(new RegExp('\\b' + k + '\\s*=\\s*([-\\d.]+)'))[1];
-    const cs = L.match(/\bcameraScale\s*=\s*([\d.]+)/), S = cs && +cs[1] > 0 ? +cs[1] : .0057;
+    const cs = L.match(/\bcameraScale\s*=\s*([\d.]+)/), S = (cs && +cs[1] > 0 ? +cs[1] : .0057) * k;
     const C = Object.fromEntries(
         fs.readFileSync(cfg, 'latin1').split(/\r?\n/).filter(Boolean).map(l => l.trim().split(/\s+/)).map(([ k,
             v ]) => [k, +v]));

@@ -46,7 +46,7 @@ static const float3 FF[6] = { float3(1,0,0), float3(-1,0,0), float3(0,1,0), floa
 static const float3 FR[6] = { float3(0,1,0), float3(0,-1,0), float3(-1,0,0), float3(1,0,0), float3(1,0,0), float3(-1,0,0) };
 static const float3 FU[6] = { float3(0,0,1), float3(0,0,1), float3(0,0,1), float3(0,0,1), float3(0,1,0), float3(0,1,0) };
 #ifdef RYS
-float smVis(int l, float3 P, float3 L, float D) { return 1 - saturate((1 - cienPostaci(l, P, Lc[l].w * CIEN_SRC, float2(1.0 + D * 0.002, 1.0))) * CIEN_MOC); }
+float smVis(int l, float3 P, float3 L, float D) { return 1 - saturate((1 - cienPostaci(l, P, Lc[l].w * CIEN_SRC, float2(1.0 + D * 0.002, 1.0), 1)) * CIEN_MOC); }
 #else
 float smVis(int l, float3 P, float3 L, float D) {
     float3 d = P - L; int f = 0; float best = -1e9; for (int k = 0; k < 6; k++) { float t = dot(d, FF[k]); if (t > best) { best = t; f = k; } }

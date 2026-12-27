@@ -38,11 +38,19 @@ enum {
 
 // ib + vb (uv, slot) draw with SV_VertexID-free fetch from sk.osrv; sib indexes sk.out directly as a vertex buffer (shadow maps).
 typedef struct {
+    float p[4];
+    int n, b[8];
+    float w[8];
+} SkPoint;
+
+typedef struct {
     const void* mesh;
     DWORD key[8];
     DWORD hash, used;
     int nslot, nv, nf, maxbone, bytes, nbs;
     float* bs;
+    int* lr;
+    SkPoint* lp;
     ID3D11Buffer *buf, *ib, *sib, *vb;
     ID3D11ShaderResourceView* srv;
 } SkMesh;
@@ -89,6 +97,8 @@ static void sk_mesh_free(SkMesh* m) {
     SK_REL(m->sib);
     SK_REL(m->vb);
     free(m->bs);
+    free(m->lr);
+    free(m->lp);
     memset(m, 0, sizeof *m);
 }
 
@@ -250,6 +260,71 @@ static int sk_bounds(SkMesh* d, const BYTE* vert, const DWORD* infl, int ns, int
     return 1;
 }
 
+// Per bone: the vertices it moves most that lie farthest in 26 directions, enough to find the lowest point of the mesh in any pose.
+static int sk_extremes(SkMesh* d, const BYTE* vert, const DWORD* infl, int ns) {
+    int n = d->nbs, np = 0;
+    float dir[26][3];
+    for (int i = 0, k = 0; i < 27; i++)
+        if (i != 13) {
+            float x = (float)(i / 9 - 1), y = (float)(i / 3 % 3 - 1), z = (float)(i % 3 - 1),
+                  l = 1 / sqrtf(x * x + y * y + z * z);
+            dir[k][0] = x * l;
+            dir[k][1] = y * l;
+            dir[k++][2] = z * l;
+        }
+    int* at = (int*)malloc(n * 26 * 4);
+    float* top = (float*)malloc(n * 26 * 4);
+    d->lr = (int*)calloc(n + 1, 4);
+    d->lp = (SkPoint*)calloc(n * 26, sizeof(SkPoint));
+    int ok = at && top && d->lr && d->lp;
+    for (int i = 0; ok && i < n * 26; i++) {
+        at[i] = -1;
+        top[i] = -1e30f;
+    }
+    for (int s = 0; ok && s < ns; s++) {
+        const DWORD* v = (const DWORD*)(vert + s * 24);
+        const float* p = (const float*)v;
+        int k = 0;
+        float w = p[3];
+        if (v[5] - v[4] > 8)
+            continue;
+        for (DWORD e = v[4]; e < v[5]; e++)
+            if (*(const float*)&infl[e * 2 + 1] > w) {
+                w = *(const float*)&infl[e * 2 + 1];
+                k = (int)infl[e * 2] + 1;
+            }
+        for (int j = 0; j < 26; j++) {
+            float q = p[0] * dir[j][0] + p[1] * dir[j][1] + p[2] * dir[j][2];
+            if (q > top[k * 26 + j]) {
+                top[k * 26 + j] = q;
+                at[k * 26 + j] = s;
+            }
+        }
+    }
+    for (int k = 0; ok && k < n; k++) {
+        d->lr[k] = np;
+        for (int j = 0; j < 26; j++) {
+            int s = at[k * 26 + j], old = s < 0;
+            for (int i = 0; i < j && !old; i++)
+                old = at[k * 26 + i] == s;
+            if (old)
+                continue;
+            const DWORD* v = (const DWORD*)(vert + s * 24);
+            SkPoint* o = &d->lp[np++];
+            memcpy(o->p, v, 16);
+            for (DWORD e = v[4]; e < v[5]; e++) {
+                o->b[o->n] = (int)infl[e * 2];
+                memcpy(&o->w[o->n++], &infl[e * 2 + 1], 4);
+            }
+        }
+    }
+    if (ok)
+        d->lr[n] = np;
+    free(at);
+    free(top);
+    return ok;
+}
+
 static int sk_build(SkMesh* d, const void* m) {
     int nv = SKM(m, SKM_NV, int), nf = SKM(m, SKM_NF, int);
     const float* rest = SKM(m, SKM_REST, const float*);
@@ -340,14 +415,18 @@ static int sk_build(SkMesh* d, const void* m) {
                 F[f * 3 + c] = slot[i];
                 ib[f * 3 + c] = (WORD)i;
                 sb[f * 3 + c] = (WORD)slot[i];
-                R[slot[i] + 1]++;
             }
+            // Faces with two corners in one slot have no normal. In an object collapsed to a point all of them would land in a single thread.
+#define SK_FLAT(f) (F[(f) * 3] == F[(f) * 3 + 1] || F[(f) * 3 + 1] == F[(f) * 3 + 2] || F[(f) * 3] == F[(f) * 3 + 2])
+        for (int f = 0; f < nf; f++)
+            for (int c = 0; c < 3 && !SK_FLAT(f); c++)
+                R[F[f * 3 + c] + 1]++;
         for (int s = 0; s < ns; s++) {
             R[s + 1] += R[s];
             iu[s] = R[s];
         }
         for (int f = 0; f < nf; f++)
-            for (int c = 0; c < 3; c++)
+            for (int c = 0; c < 3 && !SK_FLAT(f); c++)
                 A[iu[F[f * 3 + c]]++] = f;
         for (int f = 0; f < nf; f++) {
             const float *p = (float*)(b + oV + F[f * 3] * 24), *q = (float*)(b + oV + F[f * 3 + 1] * 24),
@@ -409,7 +488,7 @@ static int sk_build(SkMesh* d, const void* m) {
         sd.pSysMem = vb;
         if (FAILED(ID3D11Device_CreateBuffer(sk.dev, &bd, &sd, &d->vb)))
             goto end;
-        if (!sk_bounds(d, b + oV, I, ns, mb))
+        if (!sk_bounds(d, b + oV, I, ns, mb) || !sk_extremes(d, b + oV, I, ns))
             goto end;
         d->mesh = m;
         sk_key(m, d->key);

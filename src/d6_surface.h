@@ -539,6 +539,7 @@ static HRESULT d6_create_surface(const DDSURFACEDESC2* d, D6Surf** o) {
     *o = NULL;
     if (c & DDSCAPS_PRIMARYSURFACE) {
         int flip = (c & DDSCAPS_FLIP) != 0;
+        d6_rescale();
         s = d6_surf(D6_FRONT, D6_W, D6_H, &d6_565, c | VID | DDSCAPS_VISIBLE | (flip ? DDSCAPS_FRONTBUFFER : 0), 0, 0);
         s->rt = &d6.tg[0];
         s->rt->known = 0;

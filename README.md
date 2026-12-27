@@ -44,6 +44,31 @@ The patch writes a log to `g17mod.log` in the game folder.
 
 Lighting also needs a file for each map in `mod\swiatlo`. `level2.js` builds these from map data extracted from the game.
 
+## Planned: installer
+
+Not started yet. Goal: every merge to `main` makes GitHub Actions build `Gorky17_HD_Setup.exe` and publish it in Releases.
+
+**Where the models and textures come from.** They are not in this repository, so they go into a separate package in Releases (about 306 MB compressed), uploaded again only when they change. The workflow builds `winmm.dll` from source and adds that package.
+
+**No original game files in the package.** The mod changes 333 of the 1710 files in `other.dat`. The package holds only those 333, and the installer takes the rest from the player's own copy.
+
+**What the installer does** (a small C program without extra libraries):
+
+1. Finds the game in Steam and checks its version.
+2. Backs up `gorky17.exe` and sets its 4 GB (Large Address Aware) flag.
+3. Builds `mod\dat\common\other.dat` from the player's file and the package.
+4. Copies the patch, icons and lighting files.
+5. Can remove all of it and restore the backup.
+
+**To do**
+
+- [ ] Confirm in the Steam version that the patch's own renderer works, because the installer will not include dgVoodoo
+- [ ] Script that packs the models, textures, icons and lighting files
+- [ ] Installer and uninstaller, tested on a copy of the game
+- [ ] Build scripts that find Visual Studio and the Windows SDK by themselves
+- [ ] GitHub Actions workflow for `main`
+- [ ] Decide whether to publish textures that are upscaled originals, since the publisher holds the rights to them
+
 ---
 
 Unofficial fan project, not affiliated with the authors or publishers of Gorky 17.

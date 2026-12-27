@@ -1,14 +1,19 @@
 // node lamp_maps.js [level ...] - draws the lamps of each level on its original background into lamp_maps\
 const fs = require('fs'), {execFile} = require('child_process'),
-      run = (f, a, env) => new Promise((ok, no) => execFile(f, a, {cwd : __dirname, env : {...process.env, ...env}},
-                                           (e, o, s) => e ? no(e.message + s) : ok(o)));
+run = (f, a, env) => new Promise((ok, no) => execFile(f, a, {cwd : __dirname, env : {...process.env, ...env}},
+                                     (e, o, s) => e ? no(e.message + s) : ok(o)));
 const all =
-          [...fs.readFileSync(__dirname + '/level2.js', 'utf8').matchAll(/^\s+'(01__\w+)'\s*:\s*\{/gm) ].map(m => m[1]),
-      want = process.argv.slice(2).length ? process.argv.slice(2) : all, O = __dirname + '\\lamp_maps';
+          [
+              ...[...fs.readFileSync(__dirname + '/level2.js', 'utf8').matchAll(/^\s+'(0\d__\w+)'\s*:\s*\{/gm)].map(
+                  m => m[1]),
+              ...Object.keys(require('./level_lamps.js'))
+          ],
+      want = process.argv.slice(2).length ? process.argv.slice(2) : all,
+      O = process.env.MAPS || __dirname + '\\lamp_maps';
 fs.mkdirSync(O, {recursive : true});
 
 async function draw(n) {
-    const s = n.replace('01__port_', ''), j = `${O}\\${s}.json`, d = `${O}\\${s}_opis.json`, p = `${O}\\${s}.png`;
+    const s = n.replace(/^0\d__[a-z]+_/, ''), j = `${O}\\${s}.json`, d = `${O}\\${s}_opis.json`, p = `${O}\\${s}.png`;
     for (let t = 0;; t++)
         try {
             await run('node', [ 'level2.js', n ], {RYSUJ : j, KONTUR : '1'});
@@ -17,7 +22,10 @@ async function draw(n) {
             if (t > 1)
                 throw e;
         }
-    const L = JSON.parse(fs.readFileSync(j, 'utf8'));
+    const L = JSON.parse(fs.readFileSync(j, 'utf8')), own = `${__dirname}\\..\\levels\\${n}\\o.png`;
+    // lamps that only paint the glow of a bulb
+    L.l = L.l.filter(l => l.m > .1);
+    fs.writeFileSync(j, JSON.stringify(L));
     fs.writeFileSync(d, JSON.stringify({
         tytul : `${n}: punkty świateł`,
         lampy :
@@ -28,7 +36,7 @@ async function draw(n) {
     }));
     await run('powershell', [
         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'lamps_drawing.ps1', '-lampy', j, '-opis', d, '-klatki',
-        `${__dirname}\\..\\tlo_${s}\\o.png`, '-out', p
+        fs.existsSync(own) ? own : `${__dirname}\\..\\tlo_${s}\\o.png`, '-out', p
     ]);
     fs.unlinkSync(j);
     fs.unlinkSync(d);

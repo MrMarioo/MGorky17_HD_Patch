@@ -72,10 +72,22 @@ float4 ps(float4 q : SV_Position) : SV_Target {
     return float4(saturate(max(rgb10(c0.w) - g0, 0) * r + G / max(m, 1e-3)), 1);
 }
 
+// rt.hlsl darkens its lit colour by this half a step of RGB565; the HD background gets the same, so dark places match.
+static const float3 HALF_STEP = 0.5 / float3(31, 63, 31);
+
+// Undoes the limit of 2 that rt.hlsl puts on K (Kh); cut per channel, it would take the colour out of strong lamps.
+float3 fullK(float3 c) {
+    return c < 1.3 ? c : 1.3 - 0.7 * log(max(1 - (c - 1.3) / 0.7, 1e-3));
+}
+
+// The limit rt.hlsl puts on the lit colour of the game's background.
+float3 softLimit(float3 o) {
+    return o < 2.0 / 3 ? o : 1 - exp(2 - 3 * o) / 3;
+}
+
 // Output is premultiplied: SV_Target.a is how much of the target the HD background covers.
 float4 psHd(float4 q : SV_Position) : SV_Target {
-    // hd_background.h draws its quads half a game pixel up-left and dgVoodoo adds half a target pixel; the same placement is kept here.
-    float2 g = (q.xy - vp.xy) * vp.zw, e = g + 0.5 - 0.5 * vp.zw, b = e * sk.x - 0.5, f = frac(b);
+    float2 g = (q.xy - vp.xy) * vp.zw, b = g * sk.x - 0.5, f = frac(b);
     int2 i = int2(floor(b));
     float3 K = 0, L = 0;
     float m = 0;
@@ -86,13 +98,13 @@ float4 psHd(float4 q : SV_Position) : SV_Target {
                 continue;
             float w = (x ? f.x : 1 - f.x) * (y ? f.y : 1 - f.y);
             uint4 c = Lit.Load(p);
-            K += rgb(c.y) * w;
+            K += fullK(kfull(c) * 2) * w;
             L += rgb(c.z) * w;
             m += w;
         }
     if (m <= 0)
         discard;
-    float3 h = saturate(Hd.SampleLevel(S, (e + hd.xy) * hd.zw, 0).rgb * K * 2) * m + L;
+    float3 h = saturate(softLimit(Hd.SampleLevel(S, (g + hd.xy) * hd.zw, 0).rgb * K / m) + L / m - HALF_STEP) * m;
     int3 p0 = int3(lim(int2(g)), 0);
     if (!Mask.Load(p0))
         return float4(h, m);

@@ -14,7 +14,8 @@
 #include "d6_deep.h"
 #include "d6_show.h"
 #define D6API HRESULT STDMETHODCALLTYPE
-#define D6_S 3  // target pixels per game pixel
+#define D6_S d6.scale  // target pixels per game pixel, 1 to D6_SMAX
+#define D6_SMAX 4
 #define D6_W 640
 #define D6_H 480
 #define D6_MS 4
@@ -95,7 +96,8 @@ static struct {
     UINT sw, sh;
     HWND wnd;
     WNDPROC proc;
-    int full;
+    int full, border;  // full: covers the monitor, border: as a plain window the others may cover
+    int scale, want;   // want: scale for the next display set-up
     D6Target tg[2];
     ID3D11Texture2D *one, *up, *rd, *z, *zlow, *ramp;
     ID3D11ShaderResourceView *ones, *ups, *zs, *ramps;

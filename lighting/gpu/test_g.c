@@ -1,6 +1,6 @@
 // The whole patch with real models: fighters built like the game's are drawn by its own method 0x42A1E0 in the game's frame order.
 // Usage: test_g.exe okno|pelny scene.txt log.txt [picture]. Scene lines: plansza name bg.raw width sx sy frames zoom | aktor model texture frame x y angle weapon|- wtexture|- burning(0/1) | ekran ... (the same, x y in background pixels) | blysk x y z | jedzie dx dy
-// slad x y height x y height puffs size r g b texture blend (1 add, 2 alpha): a trail drawn by the game's own 0x4CD300, texture = efekty\name_size_format.raw | pola x y columns rows: movement fields, x y in background pixels
+// slad x y height x y height puffs size r g b texture blend (1 add, 2 alpha): a trail drawn by the game's own 0x4CD300, texture = efekty\name_size_format.raw | pola x y columns rows kind: battle fields, x y in background pixels, in the next lines in fields from the first; kind 0 walk, 1 enemy walk, 2 attack, 3 effect, 4 cross, 5 use, 6 area
 // OD_KLATKI=n saves every frame from n on. KTO=1 logs which characters cast a shadow from the fire in every frame. GRA_OGIEN=1 draws the flames with the game's own 0x4DC560. PLOMIEN=dx,dy,dz,w,h: place of the flame relative to the burning actor and half of its size in pixels.
 // Environment: WYL=file,file switches in mod\, BEZOG=1 fire outside the screen as before the change, GDZGON=n shared device dies at frame n, UTRATA=n surfaces restored at frame n, RYBLAD=n module fails at frame n, SIATKI=n meshes freed at frame n, PRZEWIN=px scroll per frame, WYJATEK=n fault while collecting at frame n, BEZNAZWY=1 effect textures without a name, BEZKOSCI=1 no bones for any fighter (the game does it for objects without animation)
 // BEZPLIKU=1: every level as if it had no light file, 2: every second one, positions only in the world (aktor). LAMPY=n: static lights of the game around the first fighter. CIENIE=1: the game's own shadows, in the order of 0x420500. POLYSK=0: moving lights without gloss.
@@ -344,7 +344,7 @@ static struct {
 } sl[4];
 
 static int nsl;
-static float po[4];
+static float po[8][5];
 static int npo;
 
 static int efekt(const char* n) {  // efekty\name_size_565.raw or _4444.raw
@@ -434,35 +434,57 @@ static void slad(
     G(0x51C9D4, int) = -2;
 }
 
-static void pola(void) {  // untextured fields of 51 x 51 units, vertex layout of the game's
-    float o[3];
-    na_ziemi(po[0], po[1], o);
+// Stands in for 0x47CFD0: an untextured field of 51 x 51 units, vertex layout of the game's.
+static float po_o[3];
+
+static void __cdecl pole_gry(int x, int y, float r, float g, float b, float a, int shape) {
+    static struct {
+        float x, y, z, w;
+        DWORD c, s;
+        float t[4];
+    } v[4];
+
+    static WORD ix[6] = {0, 1, 2, 0, 2, 3};
+    memset(v, 0, sizeof v);
+    for (int k = 0; k < 4; k++) {
+        float P[3] = {po_o[0] + (x - 60 + (k == 1 || k == 2)) * 51, po_o[1] + (y - 60 + (k > 1)) * 51, po_o[2] + 1},
+              s[3];
+        rt_proj(P, s);
+        v[k].x = 320 + (s[0] - g_sx - 320) * g_z;
+        v[k].y = 240 + (s[1] - g_sy - 240) * g_z;
+        v[k].z = rt.orto ? .499f : -s[2];
+        v[k].w = rt.orto ? 1 : -1 / s[2];
+        v[k].c = (DWORD)(a * 255) << 24 | (DWORD)(r * 255) << 16 | (DWORD)(g * 255) << 8 | (DWORD)(b * 255);
+    }
+    IDirect3DDevice3_DrawIndexedPrimitive(dev, D3DPT_TRIANGLELIST, 0x2C4, v, 4, ix, 6, 0);
+}
+
+static void pola(void) {
+    static const DWORD at[7] = {0x5BB9A4, 0x5BB9BC, 0x5BB974, 0x5BB95C, 0x5BB944, 0x5BB92C, 0x5BB914};
+    static const BYTE kol[7][3] = {
+        {20, 140, 50}, {20, 140, 50}, {210, 76, 76}, {210, 210, 0}, {200, 200, 200}, {178, 178, 50}, {50, 50, 178}};
+    na_ziemi(po[0][0], po[0][1], po_o);
+    for (int k = 0; k < 7; k++)
+        memcpy((void*)at[k], kol[k], 3);
+    G(0x5BBBC8, float) = .3f;
     IDirect3DDevice3_SetTexture(dev, 0, NULL);
     rs(D3DRENDERSTATE_ALPHABLENDENABLE, 1);
     rs(D3DRENDERSTATE_SRCBLEND, D3DBLEND_SRCALPHA);
     rs(D3DRENDERSTATE_DESTBLEND, D3DBLEND_INVSRCALPHA);
     rs(D3DRENDERSTATE_ZWRITEENABLE, 0);
-    for (int j = 0; j < (int)po[3]; j++)
-        for (int i = 0; i < (int)po[2]; i++) {
-            static struct {
-                float x, y, z, w;
-                DWORD c, s;
-                float t[4];
-            } v[4];
-
-            static WORD ix[6] = {0, 1, 2, 0, 2, 3};
-            memset(v, 0, sizeof v);
-            for (int k = 0; k < 4; k++) {
-                float P[3] = {o[0] + (i + (k == 1 || k == 2)) * 51, o[1] + (j + (k > 1)) * 51, o[2] + 1}, s[3];
-                rt_proj(P, s);
-                v[k].x = 320 + (s[0] - g_sx - 320) * g_z;
-                v[k].y = 240 + (s[1] - g_sy - 240) * g_z;
-                v[k].z = -s[2];
-                v[k].w = -1 / s[2];
-                v[k].c = 0x40196619;
-            }
-            IDirect3DDevice3_DrawIndexedPrimitive(dev, D3DPT_TRIANGLELIST, 0x2C4, v, 4, ix, 6, 0);
+    int stare = getenv("STARE_POLA") != NULL;
+    o_KfDraw = pole_gry;
+    for (int i = 0; i < npo; i++) {
+        const BYTE* c = kol[(int)po[i][4]];
+        int w = (int)po[i][2], h = (int)po[i][3];
+        for (int j = 0; j < w * h; j++) {
+            int x = 60 + (i ? (int)po[i][0] : 0) + j % w, y = 60 + (i ? (int)po[i][1] : 0) + j / w;
+            float al = .3f * (po[i][4] == 2 ? 1 - .12f * (j / w) : 1);
+            (stare ? pole_gry : h_KfDraw)(x, y, c[0] / 255.f, c[1] / 255.f, c[2] / 255.f, al, 0);
         }
+    }
+    if (!stare)
+        kf_flush();
     rs(D3DRENDERSTATE_ALPHABLENDENABLE, 0);
     rs(D3DRENDERSTATE_ZWRITEENABLE, 1);
     G(0x51C9D4, int) = -2;
@@ -1108,8 +1130,12 @@ int main(int ac, char** av) {
         if (sscanf(ln, "blysk %f %f %f", bl, bl + 1, bl + 2) == 3)
             blysk = 1;
         sscanf(ln, "jedzie %d %d", &jdx, &jdy);
-        if (sscanf(ln, "pola %f %f %f %f", po, po + 1, po + 2, po + 3) == 4)
-            npo = 1;
+        if (npo < 8) {
+            float* q = po[npo];
+            q[4] = 0;
+            if (sscanf(ln, "pola %f %f %f %f %f", q, q + 1, q + 2, q + 3, q + 4) >= 4)
+                npo++;
+        }
         {
             float *u = sl[nsl & 3].a, *w = sl[nsl & 3].b, *c2 = sl[nsl & 3].k;
             char t[64];

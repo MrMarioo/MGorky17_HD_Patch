@@ -25,6 +25,7 @@
 /game_tests/
 /installer/game/
 /textures/*/
+/lighting/gpu/lamp_work/
 
 # --- Kod, ktory mimo to zostaje lokalnie ---
 # bajty kodu skopiowane z gorky17.exe

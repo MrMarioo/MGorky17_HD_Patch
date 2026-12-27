@@ -484,11 +484,14 @@ static int gd_pass(void) {
     gdp.bad = 0;
     gd_defaults(x);
     gd_clock(x, 0);
+    GPU_MARK(0);
     if (gd_przed)
         gd_przed();
+    GPU_MARK(6);
     ok = rt_light(gd_raw, 1280, gdp.sx, gdp.sy);
     if (ok) {
         gd_compose(x, s.rtv[0], &v);
+        GPU_MARK(9);
         gd_clock(x, 1);
         gd_points(x);
     }

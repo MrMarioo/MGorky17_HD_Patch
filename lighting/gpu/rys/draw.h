@@ -42,9 +42,11 @@ typedef struct {
 typedef struct {
     float M[9], T[3], S, za, zb;
     int orto, csx, csy, w, h;
+    float gz, unit;
     const float* dep;
     int nl;
     RyLamp L[RY_STAT];
+    const float* fk;  // strength of every lamp in this frame, 1 = full
 } RyLevel;
 
 typedef struct {        // values of the current frame, filled by rh_cam in hook.h
@@ -62,7 +64,7 @@ typedef struct {
 } RyD;
 
 typedef struct {
-    float L[3], zn, r[3], zf, u[3], ht, f[3], dc, o[2], n, lim;
+    float L[3], zn, r[3], zf, u[3], ht, f[3], dc, o[2], n, lim, sh[3], pad;
 } RyKafel;
 
 typedef struct {
@@ -87,6 +89,9 @@ static struct {
         float lo[3], hi[3], c[3], r;
         int n;
         const void* who;
+        const char* name;
+        float low[2][3],
+            sh[3];  // lowest point of the skinned and of the rigid meshes, shift of the shadow on the background
     } g[RY_GROUPS];
 
     int ng;
@@ -380,6 +385,16 @@ static void ry_begin(const RyCam* cam, const RyDyn* dyn, int nd) {
     sk_frame();
 }
 
+static void ry_point(const SkPoint* s, const float* bones, float* o) {
+    for (int j = 0; j < 3; j++)
+        o[j] = s->p[j] * s->p[3];
+    for (int e = 0; e < s->n; e++) {
+        const float* q = bones + s->b[e] * 12;
+        for (int j = 0; j < 3; j++)
+            o[j] += (s->p[0] * q[j] + s->p[1] * q[3 + j] + s->p[2] * q[6 + j] + q[9 + j]) * s->w[e];
+    }
+}
+
 // top, topt: matrix on the game's stack (0x5B2B40, 0x5B2B30). grp: one character with everything it carries. Returns the draw number, -1 when the game has to draw the mesh itself.
 static int ry_add(
     const void* mesh, const float* bones, int nb, const float* top, const float* topt, int grp, int flags) {
@@ -416,6 +431,8 @@ static int ry_add(
             ry.g[ry.ng].hi[k] = -1e30f;
         }
         ry.g[ry.ng].who = NULL;
+        ry.g[ry.ng].name = NULL;
+        ry.g[ry.ng].low[0][2] = ry.g[ry.ng].low[1][2] = 1e30f;
         ry.g[ry.ng++].n = 0;
     }
     ry.g[grp].n++;
@@ -441,6 +458,17 @@ static int ry_add(
                 ry.g[grp].lo[j] = w[j] - e;
             if (w[j] + e > ry.g[grp].hi[j])
                 ry.g[grp].hi[j] = w[j] + e;
+        }
+        float* low = ry.g[grp].low[m->maxbone < 0];
+        if (!ry.lv.nl || w[2] - b[3] * sc >= low[2])
+            continue;
+        for (int i = m->lr[k]; i < m->lr[k + 1]; i++) {
+            ry_point(&m->lp[i], bones, c);
+            float z = W[6] * c[0] + W[7] * c[1] + W[8] * c[2] + Wt[2];
+            if (z >= low[2])
+                continue;
+            for (int j = 0; j < 3; j++)
+                low[j] = W[j * 3] * c[0] + W[j * 3 + 1] * c[1] + W[j * 3 + 2] * c[2] + Wt[j];
         }
     }
     ry.nd_++;
@@ -489,7 +517,96 @@ static void ry_tile(
     k->zf = zf;
     k->dc = dc;
     k->lim = lim;
+    memcpy(k->sh, ry.g[grp].sh, 12);
     ry.tg[ry.nt++] = grp;
+}
+
+static int ry_cmp(const void* a, const void* b) {
+    float d = *(const float*)a - *(const float*)b;
+    return (d > 0) - (d < 0);
+}
+
+// World position of a background pixel at depth z, the inverse of proj in rt.hlsl.
+static void ry_back(const float* I, const float* It, float x, float y, float z, float* w) {
+    const RyLevel* L = &ry.lv;
+    float sx = x - L->csx, sy = y - L->csy,
+          v[3] = {L->orto ? sx : -(sx / 320 - 1) * z, L->orto ? sy : -(1 - sy / 240) * z, z}, a[3];
+    for (int i = 0; i < 3; i++)
+        a[i] = (I[i * 3] * v[0] + I[i * 3 + 1] * v[1] + I[i * 3 + 2] * v[2] + It[i]) / L->S;
+    w[0] = a[0];
+    w[1] = a[2];
+    w[2] = a[1];
+}
+
+// World units at the usual camera scale 0.0057, or in a level file that sets its own unit.
+#define RY_FEET 32.f  // farthest gap, along the line of sight, between a sole and the floor under it
+#define RY_LIFT 8.f   // how much of a jump the shadow follows, above the usual gap of the character
+
+// The soles of some models hang a little above the painted floor. On the screen such a character stands where the line of sight through the sole
+// meets the floor, so the shadow on the background is moved there; the model and the shadows on characters stay where the game puts them.
+static void ry_feet(int g) {
+    static struct {
+        const void* who;
+        float t, base;
+        int seen;
+    } mem[RY_GROUPS * 2];
+
+    const RyLevel* L = &ry.lv;
+    const float* s = ry.g[g].low[ry.g[g].low[0][2] > 1e29f];
+    float *o = ry.g[g].sh, I[9], It[3], v[3], a[3] = {s[0] * L->S, s[2] * L->S, s[1] * L->S}, d[25], q[3];
+    o[0] = o[1] = o[2] = 0;
+    if (!L->nl || s[2] > 1e29f || !ry_inv(L->M, L->T, I, It))
+        return;
+    for (int i = 0; i < 3; i++)
+        v[i] = L->M[i * 3] * a[0] + L->M[i * 3 + 1] * a[1] + L->M[i * 3 + 2] * a[2] + L->T[i];
+    float x = L->orto ? v[0] + L->csx : (-v[0] / v[2] + 1) * 320 + L->csx,
+          y = L->orto ? v[1] + L->csy : (v[1] / v[2] + 1) * 240 + L->csy, t = 1e9f;
+    int n = 0;
+    for (int j = -2; j <= 2; j++)
+        for (int i = -2; i <= 2; i++) {
+            int u = (int)floorf(x + .5f) + i, w = (int)floorf(y + .5f) + j;
+            if (u >= 0 && w >= 0 && u < L->w && w < L->h && L->dep[w * L->w + u] > 0)
+                d[n++] = L->dep[w * L->w + u];
+        }
+    float e[3], f[3], l = 0;
+    ry_back(I, It, x, y, v[2], e);
+    ry_back(I, It, x, y, v[2] * (L->orto ? 1 : 1.01f) - (L->orto ? 1 : 0), f);
+    for (int i = 0; i < 3; i++)
+        f[i] -= e[i];
+    l = ry_len(f) * (f[2] > 0 ? -1 : 1);
+    for (int i = 0; i < 3; i++)
+        f[i] /= l;
+    if (n > 12) {
+        qsort(d, n, 4, ry_cmp);
+        ry_back(I, It, x, y, (d[n / 2] - L->za) / L->zb, q);
+        t = (q[0] - s[0]) * f[0] + (q[1] - s[1]) * f[1] + (q[2] - s[2]) * f[2];
+    }
+    int k = 0, at = -1;
+    for (; k < RY_GROUPS * 2 && at < 0; k++)
+        if (mem[k].who == ry.g[g].who)
+            at = k;
+    if (at < 0)
+        for (k = 0; k < RY_GROUPS * 2; k++)
+            if (at < 0 || mem[k].seen < mem[at].seen)
+                at = k;
+    int fresh = mem[at].who != ry.g[g].who || (int)sk.frame - mem[at].seen > 30;
+    float raw = t, *b = &mem[at].base, u = L->orto || (L->unit > 0 && L->unit != 1) ? 1 : .0057f / L->S;
+    if (t < -6 * u || t > RY_FEET * u)
+        t = fresh ? (s[2] - L->gz) / -f[2] : mem[at].t;
+    if (t < 0)
+        t = 0;
+    *b = fresh || t < *b ? t : *b + (t - *b) * .005f;
+    if (t > *b + RY_LIFT * u)
+        t = *b + RY_LIFT * u;
+    mem[at].t = fresh ? t : mem[at].t + (t - mem[at].t) * .2f;
+    mem[at].who = ry.g[g].who;
+    mem[at].seen = (int)sk.frame;
+    for (int i = 0; i < 3; i++)
+        o[i] = f[i] * mem[at].t;
+    static int said;
+    if (fresh && said++ < 300)
+        ry_log("CIEN: %.40s podeszwa %.1f, podloga planszy %.1f, do podlogi %.1f, cien przesuniety o %.1f",
+            ry.g[g].name ? ry.g[g].name : "?", s[2], L->gz, raw, mem[at].t);
 }
 
 // Marks the characters that cast no shadow from a fire: the ones burning in it. A fire on the ground has no owner, so it leaves out the character
@@ -546,6 +663,7 @@ static void ry_tiles(void) {
             q += e * e;
         }
         ry.g[g].r = sqrtf(q);
+        ry_feet(g);
     }
     for (int l = 0; l < nl; l++) {
         ry.tl[l][0] = ry.nt;
@@ -753,7 +871,7 @@ static void ry_consts(RyCB* c, const D3D11_VIEWPORT* vp) {
         memcpy(c->Ld[l], p->d, 12);
         c->Ld[l][3] = p->d[0] || p->d[1] || p->d[2] ? p->c0 : 0;
         c->Lx[l][0] = p->c1;
-        c->Lx[l][1] = p->m;
+        c->Lx[l][1] = p->m * (L->fk ? L->fk[l] : 1);
         c->Lx[l][2] = RY_MOC * (p->cien > 0 ? p->cien : 1);
         memcpy(c->Lw[l], p->sc, 12);
     }

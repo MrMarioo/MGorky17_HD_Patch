@@ -7,6 +7,7 @@
 #undef logf
 #define ry_log logf
 #define sk_log logf
+#define RH_UNIT rt_unit
 #include "../lighting/gpu/rys/draw.h"
 #include "../lighting/gpu/rys/hook.h"
 #include "../lighting/gpu/rt_csc.h"
@@ -94,7 +95,10 @@ static void rp_plansza(void) {
     v.w = rt.w;
     v.h = rt.h;
     v.dep = rt.dep;
+    v.gz = rt.gz;
+    v.unit = rt.k;
     v.nl = rt.nl;
+    v.fk = rt.fk;
     for (int l = 0; l < rt.nl; l++) {
         const RtLight* A = &rt.L[l];
         RyLamp* o = &v.L[l];
@@ -122,6 +126,9 @@ static void rp_plansza(void) {
         return;
     }
     rh.d3d = rt.dev;
+#ifdef GPU_MARKS
+    ry.mark = gpu_mark_ry;
+#endif
     rh.ctx = rt.ctx;
     logf("POSTACIE: modul gotowy, lamp %d", rt.nl);
 }
@@ -130,8 +137,10 @@ static int rp_gra(RyDyn* o, const float* t) {
     if (t[3] <= 0 && t[4] <= 0 && t[5] <= 0)
         return 0;
     memset(o, 0, sizeof *o);
-    memcpy(o->p, t + 8, 12);
-    o->r = t[11];
+    float u = rt_unit();
+    for (int k = 0; k < 3; k++)
+        o->p[k] = t[8 + k] / u;
+    o->r = t[11] / u;
     memcpy(o->c, t + 3, 12);
     o->plain = 1;
     return 1;
@@ -267,6 +276,10 @@ static void rp_aktorzy(void) {
     }
 }
 
+#ifdef PROBE
+#include "probe.h"
+#endif
+
 // Runs the draw methods of all actors in collecting mode. Nothing is drawn; +0x3130 (visible) gets the value the real draw writes later.
 static void rp_zbierz(void) {
     rh.mode = 0;
@@ -294,6 +307,9 @@ static void rp_zbierz(void) {
         memcpy(rt.C, g_sph, sizeof rt.C);  // h_RtOmni has just noted the spheres of this frame
     }
     rp.zb += gd_ms() - t;
+#ifdef PROBE
+    probe_level();
+#endif
 }
 
 static void rp_przed(void) {

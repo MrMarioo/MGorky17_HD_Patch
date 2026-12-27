@@ -144,6 +144,42 @@ static void figury(WORD* buf, int sx, int sy, int nowe) {
     free(C);
 }
 
+static void save(const char* out, const WORD* buf) {
+    char p[300];
+    FILE* f = fopen(out, "wb");
+    fwrite(buf, 2, 640 * 480, f);
+    fclose(f);
+    _snprintf(p, 300, "%s.kg", out);
+    f = fopen(p, "wb");
+    fwrite(rt_K, 4, 640 * 480, f);
+    fwrite(rt_G, 4, 640 * 480, f);
+    fclose(f);
+}
+
+// KAFLE=file: more parts of the same level, one "sx sy in.raw|out" per line; the fixed shadows of the background are computed only once.
+static int more_tiles(const char* list, WORD* buf, WORD* src, int frames) {
+    char in[300], out[300];
+    int sx, sy;
+    FILE* l = fopen(list, "r");
+    if (!l)
+        return 2;
+    while (fscanf(l, "%d %d %299[^|]|%299[^\n]", &sx, &sy, in, out) == 4) {
+        FILE* f = fopen(in, "rb");
+        if (!f || fread(src, 2, 640 * 480, f) != 640 * 480)
+            return 2;
+        fclose(f);
+        for (int i = 0; i < frames && rt.on; i++) {
+            memcpy(buf, src, 640 * 480 * 2);
+            rt_frame(buf, 1280, sx, sy);
+        }
+        if (!rt.on)
+            return 3;
+        save(out, buf);
+    }
+    fclose(l);
+    return 0;
+}
+
 int main(int ac, char** av) {
     if (ac < 6)
         return 9;
@@ -232,10 +268,16 @@ int main(int ac, char** av) {
                 rt.C[rt.nc][k] = (float)atof(av[i + k]);
     }
     int sx = atoi(av[3]), sy = atoi(av[4]);
+    // MRUGA=ms: the moment for which broken lamps are drawn, otherwise at full strength.
+    rt_ms = getenv("MRUGA") ? atoi(getenv("MRUGA")) : 1;
+    if (!getenv("MRUGA"))
+        memset(rt.fm, 0, sizeof rt.fm);
     LARGE_INTEGER q, a, b;
     QueryPerformanceFrequency(&q);
     double best = 1e9, sum = 0;
-    for (int i = 0; i < 30 && rt.on; i++) {
+    // KLATKI=n: fewer frames when only the picture is needed, not the time.
+    int frames = getenv("KLATKI") ? atoi(getenv("KLATKI")) : 30;
+    for (int i = 0; i < frames && rt.on; i++) {
         memcpy(buf, src, sizeof buf);
         if (g_kv && rt.mesh) {
             memcpy(rt.mv, g_kv, g_knv * 16);
@@ -286,18 +328,8 @@ int main(int ac, char** av) {
         figury(buf, sx, sy, atoi(getenv("FIG")));
     if (!rt.on)
         return 3;
-    printf("klatka: srednio %.2f ms, najszybciej %.2f ms | czesci %d, trojkatow do map %d z %d\n", sum / 29, best, i_cz,
-        rt_dr, rt_drw);
-    f = fopen(av[5], "wb");
-    fwrite(buf, 2, 640 * 480, f);
-    fclose(f);
-    {
-        char p[300];
-        _snprintf(p, 300, "%s.kg", av[5]);
-        f = fopen(p, "wb");
-        fwrite(rt_K, 4, 640 * 480, f);
-        fwrite(rt_G, 4, 640 * 480, f);
-        fclose(f);
-    }
-    return 0;
+    printf("klatka: srednio %.2f ms, najszybciej %.2f ms | czesci %d, trojkatow do map %d z %d\n",
+        sum / (frames > 1 ? frames - 1 : 1), best, i_cz, rt_dr, rt_drw);
+    save(av[5], buf);
+    return getenv("KAFLE") ? more_tiles(getenv("KAFLE"), buf, src, frames) : 0;
 }

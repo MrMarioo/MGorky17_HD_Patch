@@ -152,9 +152,10 @@ static int oga_gdzie(const void* o, float* A) {
                 *z = *(float**)((BYTE*)o + 0x24574);
     if (!x || !y || !z)
         return 0;
-    A[0] = *x;
-    A[1] = *y;
-    A[2] = *z;
+    float u = rt_unit();
+    A[0] = *x / u;
+    A[1] = *y / u;
+    A[2] = *z / u;
     return 1;
 }
 
@@ -216,21 +217,22 @@ static void oga_klatka(void) {
         float* t = ((float**)0x6319A0)[i];
         if (!t || t[3] < .2f || t[3] < t[5] * 1.5f || t[4] > t[3])
             continue;
+        float u = rt_unit(), A[3] = {t[8] / u, t[9] / u, t[10] / u};
         OgPam* m = oga_pam(t, 0);
         if (m && g_klat - m->klat > 2) {
             m->k = 0;
             m->o = NULL;
             m = NULL;
         }  // the slot belongs to another light now
-        int b = oga_blisko(t + 8);
+        int b = oga_blisko(A);
         if (b >= 0) {
             float P[3];
             for (int j = 0; j < 3; j++)
                 P[j] = g_og[b].s[j] / g_og[b].w;
-            oga_widac(t, t + 8, P, g_og[b].k);
+            oga_widac(t, A, P, g_og[b].k);
             continue;
         }
-        if (oga_poza(t + 8) <= 0) {
+        if (oga_poza(A) <= 0) {
             if (m)
                 m->klat = g_klat;
             continue;
@@ -239,7 +241,7 @@ static void oga_klatka(void) {
             m = oga_pam(t, 1);
         }
         m->klat = g_klat;
-        oga_kand(NULL, t + 8, m, m->k > 0 ? m->k * oga_sila(t) / .52f : oga_sila(t), 25);
+        oga_kand(NULL, A, m, m->k > 0 ? m->k * oga_sila(t) / .52f : oga_sila(t), 25);
     }
     static int byl;
     int poza = 0;

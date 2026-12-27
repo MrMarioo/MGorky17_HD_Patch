@@ -748,10 +748,10 @@ static void install_hdicons(void) {
 #include "../lighting/gpu/gdev.h"
 #include "../lighting/gpu/rtlib.h"
 #include "tiles.h"
-#include "edge.h"
 #include "../lighting/gpu/hd_background.h"
 #include "../lighting/gpu/gdev_pass.h"
 #include "ddraw11.h"
+#include "menu_video.h"
 
 static void gd_start(void) {
     if (gd.allow)
@@ -819,8 +819,10 @@ static RtOmni_t o_RtOmni;
 static int g_rt_first = -1;
 
 static void __cdecl h_RtOmni(void* l) {
-    const float* s = (const float*)0x602120;
+    float s[4], u = rt_unit();
     int i;
+    for (i = 0; i < 4; i++)
+        s[i] = ((const float*)0x602120)[i] / u;
     if (s[3] >= 15 && s[3] <= 200) {
         for (i = 0; i < g_nsph; i++)
             if (!memcmp(g_sph[i], s, 16))
@@ -1209,7 +1211,8 @@ static void rt_add_omni(void) {
     int* n = (int*)0x61EA00;
     BYTE* t = (BYTE*)0x612A00;
     int k = 0;
-    if (g_rt_first >= 0 && *n == g_rt_first + rt.nl + 1 + RT_OG && !memcmp(t + g_rt_first * 0x30 + 0x20, rt.L[0].p, 12))
+    float u = rt_unit(), p0[3] = {rt.L[0].p[0] * u, rt.L[0].p[1] * u, rt.L[0].p[2] * u};
+    if (g_rt_first >= 0 && *n == g_rt_first + rt.nl + 1 + RT_OG && !memcmp(t + g_rt_first * 0x30 + 0x20, p0, 12))
         return;
     if (*n < 0 || *n + rt.nl + 1 + RT_OG > 0x400)
         return;
@@ -1224,9 +1227,9 @@ static void rt_add_omni(void) {
         float s = (L->m > 8 ? 1.f : L->m / 8.f) / mx * 0.9f;
         for (int j = 0; j < 3; j++) {
             o[3 + j] = L->c[j] * s;
-            o[8 + j] = L->p[j];
+            o[8 + j] = L->p[j] * u;
         }
-        o[11] = L->r;
+        o[11] = L->r * u;
     }
     for (int i = 0; i <= RT_OG; i++) {
         float* o = (float*)(t + (g_rt_first + k) * 0x30);
@@ -1456,7 +1459,7 @@ static void oga_klatka(void);
 static void __fastcall h_RtBg(void* self, void* edx) {
     rh.mode = 0;
     rp.got = 0;
-    kf_klatka();
+    kf_frame();
     o_RtBg(self, edx);
     if (HD_SOFT)
         return;
@@ -1584,9 +1587,9 @@ static void __fastcall h_RtBg(void* self, void* edx) {
                 float k = dy.K > 0.02f ? dy.K : 0;
                 for (int j = 0; j < 3; j++) {
                     o[3 + j] = dy.C[j] * 3.5f * k * dy.M;
-                    o[8 + j] = dy.P[j];
+                    o[8 + j] = dy.P[j] * rt_unit();
                 }
-                o[11] = k > 0 ? dy.R : 1;
+                o[11] = k > 0 ? dy.R * rt_unit() : 1;
             }
     }
     {
@@ -1688,11 +1691,18 @@ static void __fastcall h_RtBg(void* self, void* edx) {
     DWORD t = GetTickCount();
     if (!g_rs.t0)
         g_rs.t0 = t;
+    // Behind another window the game slows down by itself, that says nothing about the card.
+    static int away;
+    DWORD front = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &front);
+    if (front != GetCurrentProcessId())
+        away = 1;
     if (t - g_rs.t0 >= 5000) {
         // Falls back to 640x480 when the light is slow and the frame rate really suffers, twice in a row.
         static int zle;
         double gp = gd_t.ng > 20 ? gd_t.gpu / gd_t.ng : 0;
-        zle = rt.sk > 1 && rt.frame > 600 && gp > 8 && g_rs.n * 1000.0 / (t - g_rs.t0) < 50 ? zle + 1 : 0;
+        zle = !away && rt.sk > 1 && rt.frame > 600 && gp > 8 && g_rs.n * 1000.0 / (t - g_rs.t0) < 50 ? zle + 1 : 0;
+        away = 0;
         if (zle > 1) {
             zle = 0;
             rt.sk = 1;
@@ -1770,7 +1780,6 @@ static void rt_dsample(const char* k, DWORD pt, DWORD fvf, const float* v, DWORD
 }
 
 static void ex_seen(void* d, DWORD fvf, void* v, DWORD n, int ab, const char* droga);
-static int ex_efekt(void* d);
 
 static HRESULT STDMETHODCALLTYPE h_RtDP(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, DWORD f) {
     rt_dsample("DP", pt, fvf, (float*)v, n, 0);
@@ -1786,256 +1795,6 @@ static HRESULT STDMETHODCALLTYPE h_RtDP(void* d, DWORD pt, DWORD fvf, void* v, D
 }
 
 #include "active_frame.h"
-#define SIATKA_FILL 0.12f
-static BYTE g_sv[65536 * 40];
-static WORD g_sl[65536 * 4];
-#define SIATKA_LEKKA 0.62f
-#define SIATKA_OBRYS 1
-
-static __declspec(noinline) int siatka_ruch(void* dv, DWORD fvf, const BYTE* v, const WORD* ix, DWORD ni) {
-    if (!SIATKA_OBRYS || ni != 6)
-        return 0;
-    int st = rt_stride(fvf);
-    const float* p[4] = {(const float*)(v + ix[0] * st), (const float*)(v + ix[1] * st), (const float*)(v + ix[2] * st),
-        (const float*)(v + ix[5] * st)};
-    for (int i = 0; i < 4; i++) {
-        const BYTE* q = (const BYTE*)p[i] + 16;
-        if (q[1] < 8 || q[1] * 2 < q[0] * 3 || q[1] * 2 < q[2] * 3)
-            return 0;
-    }
-    static float full[4][4];
-    if (p[0][3] == 1.0f) {
-        for (int i = 0; i < 4; i++) {
-            memcpy(full[i], p[i], 16);
-        }
-        kf_caly(full);
-        for (int i = 0; i < 4; i++)
-            p[i] = full[i];
-    }
-    for (int i = 0; i < 4; i++) {
-        const float *a = p[i], *b = p[(i + 1) & 3];
-        float x = b[0] - a[0], y = b[1] - a[1];
-        if (x * x + y * y < KF_MIN * KF_MIN) {
-            static int zm;
-            if (zm < 4) {
-                zm++;
-                logf("SIATKA: zielone pole za male, bok %.1f, %.1f,%.1f rhw %.4f", kf_sqrt(x * x + y * y), a[0], a[1],
-                    a[3]);
-            }
-            return 0;
-        }
-    }
-    static KfV V[KF_NV];
-    int n = kf_pole(p, *(int*)0x54C068, *(int*)0x54C06C, V);
-    if (!n)
-        return 1;
-    HRESULT hr = rysuj_kolor((IDirect3DDevice3*)dv, V, n);
-    static int nl;
-    if (nl < 3) {
-        nl++;
-        logf(
-            "SIATKA: obrys pol ruchu, pol %d, wierzch %d, z %.4f rhw %.4f, hr 0x%08lX", kf_nl, n, p[0][2], p[0][3], hr);
-    }
-    return hr == S_OK;
-}
-
-static __declspec(noinline) int siatka_orto(void* d, DWORD fvf, const BYTE* v, DWORD n, const WORD* ix, DWORD ni) {
-    if (ni < 3 || ni > 18 || ni % 3 || !(fvf & 0x40))
-        return 0;
-    int st = rt_stride(fvf);
-    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f, kr = 0;
-    int sr = 0, sg = 0, sb = 0;
-    const char* zle = NULL;
-    for (DWORD i = 0; i < ni; i++) {
-        if (ix[i] >= n)
-            return 0;
-        const float* p = (const float*)(v + ix[i] * st);
-        const BYTE* q = (const BYTE*)p + 16;
-        if (p[3] != 1.0f)
-            return 0;
-        if (p[0] < x0)
-            x0 = p[0];
-        if (p[0] > x1)
-            x1 = p[0];
-        if (p[1] < y0)
-            y0 = p[1];
-        if (p[1] > y1)
-            y1 = p[1];
-        if (p[2] < z0)
-            z0 = p[2];
-        if (p[2] > z1)
-            z1 = p[2];
-        sb += q[0];
-        sg += q[1];
-        sr += q[2];
-    }
-    float w = x1 - x0, h = y1 - y0;
-    if (sg * 2 < sr * 3 || sg * 2 < sb * 3 || sg < 8 * (int)ni || w < .01f || h < .01f || w > 160 || h > 160)
-        return 0;
-    float pole = 0;
-    for (DWORD i = 0; i < ni; i += 3) {
-        const float *a = (const float*)(v + ix[i] * st), *b = (const float*)(v + ix[i + 1] * st),
-                    *e = (const float*)(v + ix[i + 2] * st);
-        float t = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]);
-        pole += t < 0 ? -t : t;
-    }
-    kr = pole * .5f / (w * h);
-    if (z0 < .40f || z1 > .60f)
-        zle = "z";
-    else if (w > 74 || h > 53)
-        zle = "za duze";
-    else if ((w < 67 && x0 > 1 && x1 < 638) || (h < 47 && y0 > 1 && y1 < 478))
-        zle = "za male";
-    else if (kr < .97f || kr > 1.03f)
-        zle = "ksztalt";
-    if (zle) {
-        static int nl;
-        if (nl < 12) {
-            nl++;
-            const BYTE* q = v + ix[0] * st + 16;
-            logf(
-                "SIATKA: zielone pominiete (%s): x %.1f..%.1f y %.1f..%.1f z %.4f..%.4f wypelnienie %.2f, wierzch %lu ind %lu kolor %08lX",
-                zle, x0, x1, y0, y1, z0, z1, kr, n, ni, *(const DWORD*)q);
-        }
-        return 0;
-    }
-    static BYTE t[4 * 64];
-    static const WORD I[6] = {0, 1, 2, 0, 2, 3};
-    if (st > 64)
-        return 0;
-    const float X[4] = {x0, x1, x1, x0}, Y[4] = {y0, y0, y1, y1};
-    for (int k = 0; k < 4; k++) {
-        memcpy(t + k * st, v + ix[0] * st, st);
-        float* p = (float*)(t + k * st);
-        p[0] = X[k];
-        p[1] = Y[k];
-        BYTE* q = (BYTE*)p + 16;
-        q[0] = (BYTE)(sb / (int)ni);
-        q[1] = (BYTE)(sg / (int)ni);
-        q[2] = (BYTE)(sr / (int)ni);
-    }
-    return siatka_ruch(d, fvf, t, I, 6);
-}
-
-static int siatka(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, WORD* ix, DWORD ni, DWORD f) {
-    if (!rm.on && pt == 4 && ex_efekt(d))
-        return 0;
-    if (pt == 4 && (fvf & 0xE) == 0x4 && v && ix && ni >= 3 && ix[0] < n &&
-        ((const float*)((BYTE*)v + ix[0] * rt_stride(fvf)))[3] == 1.0f)
-        return siatka_orto(d, fvf, (const BYTE*)v, n, ix, ni);
-    if (pt == 4 && (fvf & 0xE) == 0x4 && (fvf & 0x40) && v && ix && SIATKA_OBRYS) {
-        static float q4[4][4];
-        static BYTE t[4 * 64];
-        static const WORD I[6] = {0, 1, 2, 0, 2, 3};
-        int st = rt_stride(fvf),
-            b = st <= 64 ? brzeg((const BYTE*)v, n, ix, ni, st, *(int*)0x54C068, *(int*)0x54C06C, q4) : 0;
-        if (b == 1) {
-            for (int k = 0; k < 4; k++) {
-                memcpy(t + k * st, (BYTE*)v + ix[0] * st, st);
-                memcpy(t + k * st, q4[k], 16);
-            }
-            if (siatka_ruch(d, fvf, t, I, 6))
-                return 1;
-        } else if (b < 0) {
-            static int od, ost = -9;
-            if (g_klat - ost > 1)
-                od = g_klat;
-            ost = g_klat;
-            static int nl;
-            if (nl < 24) {
-                nl++;
-                const float* p = (const float*)((BYTE*)v + ix[0] * st);
-                logf(
-                    "SIATKA: pole przy krawedzi nieodtworzone, wierzch %lu ind %lu, %.1f,%.1f rhw %.4f, wzor %d, przewiniecie %d,%d, wzoru %d,%d, klatka z rzedu %d",
-                    n, ni, p[0], p[1], p[3], bz_ok, *(int*)0x54C068, *(int*)0x54C06C, bz_sx, bz_sy, g_klat - od);
-            }
-            if (g_klat - od < 15)
-                return 1;
-        }
-    }
-    if (pt != 4 || (fvf & 0xE) != 0x4 || !(fvf & 0x40) || !v || !ix || ni < 6 || ni % 6 || n > 65536 ||
-        ni / 6 * 8 > 65536 * 4)
-        return 0;
-    for (DWORD i = 0; i < ni; i += 6)
-        if (ix[i] != ix[i + 3] || ix[i + 2] != ix[i + 4])
-            return 0;
-    int st = rt_stride(fvf);
-    if (st > 40)
-        return 0;
-    for (DWORD i = 0; i < ni; i += 6) {
-        const float *A = (const float*)((BYTE*)v + ix[i] * st), *C = (const float*)((BYTE*)v + ix[i + 2] * st);
-        if (A[3] == 1.0f || (A[2] - C[2] < 1e-5f && C[2] - A[2] < 1e-5f))
-            return 0;
-    }
-    if (siatka_ruch(d, fvf, (const BYTE*)v, ix, ni))
-        return 1;
-    memcpy(g_sv, v, n * st);
-    if (SIATKA_LEKKA) {
-        for (DWORD i = 0; i < n; i++) {
-            BYTE* q = g_sv + i * st + 16;
-            int atak = q[2] > q[1] + 20 || q[0] > q[1] + 20;
-            q[3] = (BYTE)(q[3] * (atak ? 0.8f : SIATKA_LEKKA));
-        }
-        HRESULT h = rm_dip(d, pt, fvf, g_sv, n, ix, ni, f);
-        static int o1;
-        if (o1 < 3) {
-            o1++;
-            logf("SIATKA: przezroczystsza x%.2f, pol %lu, kolor %08lX -> 0x%08lX", SIATKA_LEKKA, ni / 6,
-                *(DWORD*)((BYTE*)v + 16), h);
-        }
-        return 1;
-    }
-    for (DWORD i = 0; i < n; i++) {
-        BYTE* q = g_sv + i * st + 16;
-        int atak = q[2] > q[1] + 20 || q[0] > q[1] + 20;
-        q[3] = (BYTE)(q[3] * (atak ? 0.55f : SIATKA_FILL));
-        if (atak) {
-            q[0] = 20;
-            q[1] = 20;
-            q[2] = 200;
-        }
-    }
-    RtDIP_t draw = o_RtDIP;
-    HRESULT hr = draw(d, pt, fvf, g_sv, n, ix, ni, f);
-    DWORD nl = 0;
-    for (DWORD i = 0; i < ni; i += 6) {
-        WORD a = ix[i], b = ix[i + 1], c = ix[i + 2], e = ix[i + 5];
-        WORD q[8] = {a, b, b, c, c, e, e, a};
-        memcpy(g_sl + nl, q, 16);
-        nl += 8;
-    }
-    memcpy(g_sv, v, n * st);
-    for (DWORD i = 0; i < n; i++) {
-        BYTE* p = g_sv + i * st + 16;
-        int k;
-        if (p[0] > p[1] + 20 || p[2] > p[1] + 20) {
-            p[0] = 30;
-            p[1] = 30;
-            p[2] = 255;
-            p[3] = 220;
-        } else {
-            for (k = 0; k < 3; k++)
-                p[k] = (BYTE)(p[k] * 0.45f);
-            p[3] = 235;
-        }
-    }
-    static const float SO[5][2] = {{0, 0}, {.34f, 0}, {0, .34f}, {-.34f, 0}, {0, -.34f}};
-    for (int pass = 0; pass < 5; pass++) {
-        for (DWORD i = 0; i < n; i++) {
-            float* q = (float*)(g_sv + i * st);
-            q[0] += SO[pass][0] - (pass ? SO[pass - 1][0] : 0);
-            q[1] += SO[pass][1] - (pass ? SO[pass - 1][1] : 0);
-        }
-        hr = draw(d, 2, fvf, g_sv, n, g_sl, nl, f);
-    }
-    static int once;
-    if (once < 12) {
-        once++;
-        DWORD c0 = *(DWORD*)((BYTE*)v + 16);
-        logf("SIATKA: pol %lu, wierzch %lu, kolor %08lX, fvf %lX -> 0x%08lX", ni / 6, n, c0, fvf, hr);
-    }
-    return 1;
-}
 
 static void rt_flash_seen(void* d, void* gv, DWORD pt, DWORD fvf, void* v, DWORD n) {
     typedef HRESULT(STDMETHODCALLTYPE * GRS)(void*, DWORD, DWORD*);
@@ -2103,6 +1862,9 @@ static const ExTyp EX_T[] = {{"effects\\explosion1\\", 21, {1, .58f, .25f}},
     {"effects\\kulaexpl\\", 27, {.55f, .85f, 1}}, {"effects\\napalm\\", 0, {1, .55f, .22f}},
     {"effects\\flame\\", 0, {1, .6f, .25f}}, {"effects\\flame2\\", 0, {1, .6f, .25f}}};
 #include "actor_fire.h"
+#include "projectile_fix.h"
+#include "background_fix.h"
+#include "cores.h"
 
 static struct {
     void* t;
@@ -2223,24 +1985,6 @@ static int ex_find(void* d, int ab, const char* droga) {
     return i;
 }
 
-// Effect sprites (the trail of Grandma's shot, explosions, smoke) are tilted quads like the fields of the battle grid; only the texture tells them apart.
-static int ex_efekt(void* d) {
-    int i = ex_find(d, 1, "SIATKA");
-    if (i < 0 || (g_ext[i].h && !g_ext[i].ef))
-        return 0;
-    static DWORD w[8];
-    static int nl;
-    int k;
-    for (k = 0; k < nl && w[k] != g_ext[i].h; k++)
-        ;
-    if (k == nl && nl < 8) {
-        w[nl++] = g_ext[i].h;
-        logf(
-            "SIATKA: to efekt, nie pole: %s", g_ext[i].o ? *(const char**)(g_ext[i].o + 0x24) : "(tekstura bez nazwy)");
-    }
-    return 1;
-}
-
 static void ex_seen(void* d, DWORD fvf, void* v, DWORD n, int ab, const char* droga) {
     g_ex_nf = 1;
     g_ex_lufa = 0;
@@ -2324,12 +2068,14 @@ static void ex_seen(void* d, DWORD fvf, void* v, DWORD n, int ab, const char* dr
 }
 
 static HRESULT STDMETHODCALLTYPE h_RtDIP(void* d, DWORD pt, DWORD fvf, void* v, DWORD n, WORD* ix, DWORD ni, DWORD f) {
+    if (kf_take(d, fvf, v, n, ix, ni))
+        return S_OK;
     if (rm.on) {
         rm.kaw++;
         if (rm.off)
             rm.wys++;
         else
-            return siatka(d, pt, fvf, v, n, ix, ni, f) ? S_OK : rm_dip(d, pt, fvf, v, n, ix, ni, f);
+            return rm_dip(d, pt, fvf, v, n, ix, ni, f);
     }
     rt_dsample("DIP", pt, fvf, (float*)v, n, ni);
     {
@@ -2352,8 +2098,6 @@ static HRESULT STDMETHODCALLTYPE h_RtDIP(void* d, DWORD pt, DWORD fvf, void* v, 
         if (ab && rt.on) {
             rt_flash_seen(d, (void*)g, pt, fvf, v, n);
         }
-        if (ab && siatka(d, pt, fvf, v, n, ix, ni, f))
-            return S_OK;
     }
     return o_RtDIP(d, pt, fvf, v, n, ix, ni, f);
 }
@@ -2463,6 +2207,8 @@ static void install_patches(void) {
     static const BYTE code_sig[] = {0x8B, 0x44, 0x24, 0x04, 0x83, 0xC0, 0xFE};  // mov eax,[esp+4]; add eax,-2
     o_Parse3df = (Parse3df_t)inline_hook(0x43f070, parse_sig, sizeof parse_sig, (void*)h_Parse3df, "3df-parser-512");
     o_SizeCode = (SizeCode_t)inline_hook(0x409f80, code_sig, sizeof code_sig, (void*)h_SizeCode, "size-code-512");
+    projectile_fix();
+    background_fix();
 }
 
 #include "pack.h"
@@ -2489,8 +2235,12 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
     _snprintf(logp, MAX_PATH, "%sg17mod.log", g_dir);
     g_log = fopen(logp, "w");
     logf("g17mod loaded, game dir %s, system winmm %p", g_dir, real);
+    cores_install();
 
     HMODULE exe = GetModuleHandleA(NULL);
+#ifdef PROBE
+    probe_exit(exe);
+#endif
     iat_hook(exe, "KERNEL32.dll", "CreateFileA", (void*)h_CreateFileA, (void**)&o_CreateFileA);
     iat_hook(exe, "KERNEL32.dll", "OpenFile", (void*)h_OpenFile, NULL);
     iat_hook(exe, "KERNEL32.dll", "GetFileAttributesA", (void*)h_GetFileAttributesA, (void**)&o_GetFileAttributesA);
@@ -2498,12 +2248,14 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
     iat_hook(exe, "KERNEL32.dll", "GetProcAddress", (void*)h_GetProcAddress, (void**)&o_GetProcAddress);
     iat_hook(exe, "DDRAW.dll", "DirectDrawCreate", (void*)h_DirectDrawCreate, (void**)&o_DirectDrawCreate);
     d6_install(exe);
+    menu_video_install();
     install_patches();
     pk_install();
     install_locks();
     install_hdicons();
     install_light();
     rm_install();
+    kf_install();
     prof_start(real);
     return TRUE;
 }

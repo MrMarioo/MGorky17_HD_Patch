@@ -146,6 +146,24 @@ const NAME = process.argv[2], P = {
             ];
         }
     },
+    '02__sewers_shogoth' : {
+        lev : 'dat_shogoth',
+        otocz : +(process.env.OT || .65),
+        kier : 0.15,
+        podnies : 18,
+        ziemia : -399,
+        podloga : +(process.env.PO || .5),
+        bg : 'tlo_shogoth/o.png',
+        lampy : (at, off, nd, ray) => {
+            const O = [ 1, .66, .33 ],
+                  sw = (n, p, x, y, m, r, c0, c1) =>
+                      ({n, p, c : O, m, r, s : 11, d : nd([ x - p[0], y - p[1], -399 - p[2] ]), c0, c1, g : 0});
+            return [
+                sw('nad kratą', ray(193, 10, -40), -1181, 1132, 8, 1334, .156, .857),
+                sw('za bohaterami', ray(540, 463, -100), -60, 955, 6, 1430, .5, 1.05)
+            ];
+        }
+    },
     '01__port_silos' : {
         lev : 'dat_silos',
         otocz : +(process.env.OT || .65),
@@ -574,9 +592,24 @@ const NAME = process.argv[2], P = {
             s : 5,
             g : 6
         }]
-    }
+    },
+    ...require('./level_lamps.js')
 }[NAME];
-const D = __dirname + '/../', q = Zb.load(D + 'tla/' + NAME + '.zbf'), {w, h} = q, N = w * h, bg = rd(D + P.bg);
+if (require('./level_lamps.js').other)
+    P.lampy = require('./level_lamps.js').other;
+// Levels with a grid (level_lamps.js): files from levels\, one field = 47 units, floor at centerZ, depth fitted to the walkable fields.
+// fit.json is written by fit_floor.js
+const floorFit = n => {
+    const {fit, quad} = JSON.parse(fs.readFileSync(`${__dirname}/../levels/${n}/fit.json`));
+    return {fit, zc : quad ? d => quad[0] + quad[1] * d + quad[2] * d * d : d => (d - fit[0]) / fit[1]};
+};
+const D = __dirname + '/../', G = P.grid && require('../overview.js').level(NAME),
+      UNIT = G ? G.g.sx * (P.field || 1) / 47 : 1, FIT = G && floorFit(NAME), LV = G ? 'levels/' + NAME + '/' : null,
+      q = Zb.load(D + (G ? LV : 'tla/') + NAME + '.zbf'), {w, h} = q, N = w * h, bg = rd(D + (G ? LV + 'o.png' : P.bg));
+if (G) {
+    P.lev = 'levels/' + NAME;
+    P.ziemia = G.g.z / UNIT;
+}
 const ORTO = () => {
     const R = [ .866025, 0, -.5, .353553, -.707107, .612372, .353553, .707107, .612372 ];
     return {
@@ -600,7 +633,12 @@ const ORTO = () => {
 };
 const K = P.kamera ? Object.assign({}, require(P.kamera), {S : .0057, za : 242980.1, zb : 244216.4, SX : 0, SY : 122})
           : P.orto ? ORTO()
-                   : KL(D + P.lev + '/' + NAME + '.lev', D + 'tla/' + NAME + '.cfg', w, h);
+                   : KL(D + P.lev + '/' + NAME + '.lev', D + (G ? LV : 'tla/') + NAME + '.cfg', w, h, UNIT);
+if (G) {
+    K.za = FIT.fit[0];
+    K.zb = FIT.fit[1];
+    K.zc = z => (z - K.za) / K.zb;
+}
 if (P.orto) {
     for (let i = 0; i < N; i++) {
         const d = q.z[i];
@@ -647,6 +685,27 @@ for (let it = 0; it < 60; it++) {
             o[i] = Math.max(v0[i] - 128 * U, Math.min(v0[i] + 128 * U, a / n));
         }
     v = o;
+}
+// The floor of a level with a grid is made flat (the depth map has only 256 steps) and pixels without depth get the floor or the farthest depth.
+if (G) {
+    let far = 1e9;
+    const inside = (list, x, y) => (list || []).some(r => x >= r[0] && y >= r[1] && x < r[2] && y < r[3]);
+    for (let i = 0; i < N; i++)
+        if (v[i])
+            far = Math.min(far, v[i] = K.za + K.zb * FIT.zc(v[i]));
+    for (let i = 0; i < N; i++) {
+        const x = i % w, y = i / w | 0, z = K.zc(v[i] || far), a = K.unproj(x, y, z)[2],
+              dz = (K.unproj(x, y, z + 1e-3)[2] - a) / 1e-3, floor = K.za + K.zb * (z + (P.ziemia - a) / dz);
+        if (!v[i])
+            v[i] = dz > 0 ? Math.max(far, floor) : far;
+        else if (a < P.ziemia - 60 && inside(P.hole, x, y))
+            v[i] = floor;
+        else {
+            const low = inside(P.flat, x, y) ? 60 : 9, t = Math.max(0, Math.min(1, (Math.abs(a - P.ziemia) - low) / 8)),
+                  k = t * t * (3 - 2 * t);
+            v[i] = floor * (1 - k) + v[i] * k;
+        }
+    }
 }
 const lum = new Float32Array(N);
 for (let i = 0; i < N; i++)
@@ -695,7 +754,7 @@ for (let i = 0; i < N; i += 7) {
     const z = Math.round(K.unproj(i % w, (i / w | 0), K.zc(v[i]))[2]);
     hist[z] = (hist[z] || 0) + 1;
 }
-const GZ = +Object.entries(hist).sort((a, b) => b[1] - a[1])[0][0];
+const GZ = P.ziemia || +Object.entries(hist).sort((a, b) => b[1] - a[1])[0][0];
 const at = (u, vv, o) => {
     const p = K.unproj(u, vv, K.zc(v[vv * w + u]));
     return p.map((c, i) => c + o[i]);
@@ -713,17 +772,18 @@ const ray = (u, vv, H) => {
     const a = K.unproj(u, vv, -1), b = K.unproj(u, vv, -2), t = (H - a[2]) / (b[2] - a[2]);
     return a.map((c, i) => c + (b[i] - c) * t);
 };
-const LS = P.lampy(at, off, nd, ray);
+const LS = P.lampy(at, off, nd, ray, {G, GZ, UNIT, w, h, K, v});
 const mur = (t, p) => {
     const [A, B] = t.map(q => ray(q[0], q[1], GZ)), n = [ A[1] - B[1], B[0] - A[0] ], q = Math.hypot(...n),
               d = (n[0] * A[0] + n[1] * A[1]) / q, k = (n[0] * p[0] + n[1] * p[1]) / q < d ? -1 : 1;
     return [ k * n[0] / q, k * n[1] / q, k * d ];
 };
-// Version 7 = version 6 header plus a wall for every lamp after the lamp list; version 8 = 7 plus podloga, the brightness of the floor outside the lamps. Written only when used.
-const V8 = P.podloga > 0, V7 = V8 || LS.some(l => l.sciana), V5 = !!P.orto || V7,
-      hd = Buffer.alloc(4 * 4 + 4 * 15 + 8 + 12 + (V5 ? 16 : 0)), f32 = (b, o, x) => b.writeFloatLE(x, o);
+// Version 7 = version 6 header plus a wall for every lamp after the lamp list; version 8 = 7 plus podloga, the brightness of the floor outside the lamps; version 9 = 8 plus the unit of the file in game world units; version 10 = 9 plus the kind of flicker of every lamp (flicker.h). Written only when used.
+const V10 = LS.some(l => l.mruga), V9 = V10 || !!G, V8 = V9 || P.podloga > 0, V7 = V8 || LS.some(l => l.sciana),
+      V5 = !!P.orto || V7, hd = Buffer.alloc(4 * 4 + 4 * 15 + 8 + 12 + (V5 ? 16 : 0)),
+      f32 = (b, o, x) => b.writeFloatLE(x, o);
 hd.write('G17L');
-hd.writeUInt32LE(V8 ? 8 : V7 ? 7 : V5 ? 6 : 4, 4);
+hd.writeUInt32LE(V10 ? 10 : V9 ? 9 : V8 ? 8 : V7 ? 7 : V5 ? 6 : 4, 4);
 hd.writeUInt32LE(w, 8);
 hd.writeUInt32LE(h, 12);
 let o = 16;
@@ -735,6 +795,11 @@ hd.writeInt32LE(Math.round(K.SX), o);
 hd.writeInt32LE(Math.round(K.SY), o + 4);
 f32(hd, o + 8, GZ);
 f32(hd, o + 12, P.otocz || 1);
+if (P.fill) {
+    const [amb, dir] = [ 'ambient', 'directionalColor' ].map(
+        k => +fs.readFileSync(`${D}${LV}${NAME}.lts`, 'latin1').match(new RegExp(k + '=([\\d.]+)'))[1]);
+    P.kier = Math.max(.1, (P.fill - .35 * P.otocz * amb) / (.6 * dir));
+}
 f32(hd, o + 16, P.kier || 1);
 if (V5) {
     hd.writeInt32LE(P.orto ? 1 : 0, o + 20);
@@ -754,8 +819,11 @@ LS.forEach((l, i) => {
             0, 0, 0
         ]).forEach((x, k) => f32(lb, 4 + LS.length * 64 + i * 12 + k * 4, x));
 });
-fs.writeFileSync(__dirname + '/' + NAME + '.g17l',
-    Buffer.concat([ hd, dep, gain, lb, ...(V8 ? [ (b => (f32(b, 0, P.podloga), b))(Buffer.alloc(4)) ] : []) ]));
+fs.writeFileSync(process.env.OUT || __dirname + '/' + NAME + '.g17l', Buffer.concat([
+    hd, dep, gain, lb,
+    ...(V8 ? [ (b => (f32(b, 0, P.podloga || 1), V9 && f32(b, 4, UNIT), b))(Buffer.alloc(V9 ? 8 : 4)) ] : []),
+    ...(V10 ? [ Buffer.from(Int32Array.from(LS, l => l.mruga || 0).buffer) ] : [])
+]));
 for (const l of LS) {
     const p = K.proj(l.p);
     console.log(l.n.padEnd(20), 'swiat', l.p.map(c => c.toFixed(0)).join(), '-> tlo', p[0].toFixed(0), p[1].toFixed(0));
@@ -795,6 +863,97 @@ if (!P.orto) {
         console.log(l.n.padEnd(22), 'oswietla podlogi', n, 'pol, widzi', n ? Math.round(100 * ok / n) + '%' : '-');
     }
 }
+// SHAPE=file: strength of every lamp on a grid of 4 background pixels with the background's own shadows, for lamp_try.js.
+// JSON line {w, h, lamps}, then float32 grids: height above the floor, one per lamp. SHADE=0 leaves the shadows out.
+if (process.env.SHAPE && !P.orto) {
+    const S = 4, W = Math.ceil(w / S), H = Math.ceil(h / S),
+          zw = 1 / Math.hypot(...K.unproj(w / 2, h / 2, -1).map((c, i) => c - K.unproj(w / 2, h / 2, -2)[i])),
+          up = new Float32Array(W * H), out = LS.map(() => new Float32Array(W * H)),
+          dep = (x, y) =>
+              K.zc(v[Math.max(0, Math.min(h - 1, Math.round(y))) * w + Math.max(0, Math.min(w - 1, Math.round(x)))]);
+    for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+            const X = Math.min(w - 1, x * S), Y = Math.min(h - 1, y * S), i = y * W + x;
+            if (!v0[Y * w + X]) {
+                up[i] = 1e4;
+                continue;
+            }
+            const G = K.unproj(X, Y, dep(X, Y)), a0 = K.proj(G);
+            up[i] = G[2] - GZ;
+            LS.forEach((l, n) => {
+                const e = G.map((c, j) => c - l.p[j]), D = Math.hypot(...e), u = (D / l.r) ** 2,
+                      wl = l.sciana && mur(l.sciana, l.p);
+                if (u >= 1 || (wl && G[0] * wl[0] + G[1] * wl[1] < wl[2]))
+                    return;
+                const k = l.d ? Math.max(0,
+                                    Math.min(1, (e.reduce((a, c, j) => a + c * l.d[j], 0) / D - l.c0) / (l.c1 - l.c0)))
+                              : 1;
+                if (!k)
+                    return;
+                const a1 = K.proj(l.p),
+                      st = Math.max(2, Math.min(96, Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) / 3 | 0));
+                for (let j = process.env.SHADE === '0' ? st : 1; j < st; j++) {
+                    const t = (j + .5) / st;
+                    if (t >= .97)
+                        break;
+                    const p = K.proj(G.map((c, q) => c + (l.p[q] - c) * t)), dd = (dep(p[0], p[1]) - p[2]) / zw;
+                    if (dd > 5 + Math.min(4, j * .3) && dd < 70)
+                        return;
+                }
+                const nl = Math.abs(up[i]) < 12 ? Math.max(0, (.12 - e[2] / D) / 1.12) : .55;
+                out[n][i] = l.m * nl * (1 - u) ** 2 / (1 + u / .1089) * k * k * (3 - 2 * k);
+            });
+        }
+    const px = q => K.proj(q).map(c => +c.toFixed(2));
+    fs.writeFileSync(process.env.SHAPE, Buffer.concat([
+        Buffer.from(JSON.stringify({
+            w,
+            h,
+            W,
+            H,
+            S,
+            otocz : P.otocz,
+            lamps : LS.map(l => {
+                const p = px(l.p), T = l.d && l.d[2] < -1e-3 ? (GZ - l.p[2]) / l.d[2] : l.r / 2;
+                return {
+                    n : l.n,
+                    c : l.c,
+                    m : l.m,
+                    r : l.r,
+                    up : Math.round(l.p[2] - GZ),
+                    p,
+                    foot : px([ l.p[0], l.p[1], GZ ]),
+                    aim : l.d ? px(l.p.map((c, j) => c + l.d[j] * Math.min(T, l.r))) : null,
+                    inn : l.d && Math.round(Math.acos(Math.min(1, l.c1)) * 180 / Math.PI),
+                    out : l.d && Math.round(Math.acos(l.c0) * 180 / Math.PI),
+                    hidden : p[0] >= 0 && p[1] >= 0 && p[0] < w && p[1] < h && dep(p[0], p[1]) > p[2],
+                    wall : l.sciana
+                };
+            }),
+            actors :
+                G ? G.actors.map(a => ({n : a.n, p : px([...G.field(a.c, a.r).slice(0, 2).map(c => c / UNIT), GZ ])}))
+                  : []
+        }) + '\n'),
+        ...[up, ...out].map(a => Buffer.from(a.buffer))
+    ]));
+}
+// Light of the lamps at chest height of every actor, without shadows.
+if (G)
+    console.log('postacie',
+        G.actors
+            .map(a => {
+                const q = [...G.field(a.c, a.r).slice(0, 2).map(c => c / UNIT), GZ + 70 ];
+                const M = LS.reduce((sum, l) => {
+                    const d = l.p.map((c, i) => c - q[i]), D = Math.hypot(...d), u = (D / l.r) ** 2;
+                    const t =
+                        l.d ? Math.max(0, Math.min(1, (-(d[0] * l.d[0] + d[1] * l.d[1] + d[2] * l.d[2]) / D - l.c0) /
+                                                          (l.c1 - l.c0)))
+                            : 1;
+                    return u < 1 ? sum + l.m * (1 - u) ** 2 / (1 + u / .1089) * t * t * (3 - 2 * t) : sum;
+                }, 0);
+                return `${a.n} ${M.toFixed(1)}`;
+            })
+            .join(', '));
 // RYSUJ=file.json: lamp positions, aim points and cone outlines on the floor in background pixels, for lamps_drawing.ps1.
 // A lamp with kontur, or without a direction, and every lamp under KONTUR=1 gets lines of equal light instead (30% and 8% of its brightest visible floor), using the falloff from rt.hlsl.
 // sciana: two background pixels on the floor; a vertical wall through them blocks the lamp on its far side.

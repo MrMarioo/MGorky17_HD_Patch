@@ -68,40 +68,75 @@ static ID3D11Buffer* d6_buffer(UINT size, UINT bind) {
     return b;
 }
 
-static int d6_make(void) {
-    enum { RTV = D3D11_BIND_RENDER_TARGET, SRV = D3D11_BIND_SHADER_RESOURCE, W = D6_W * D6_S, H = D6_H * D6_S };
+static void d6_targets_free(void) {
+    for (int i = 0; i < 2; i++) {
+        D6_REL(d6.tg[i].v);
+        D6_REL(d6.tg[i].t);
+    }
+    D6_REL(d6.ones);
+    D6_REL(d6.one);
+    D6_REL(d6.zv);
+    D6_REL(d6.zs);
+    D6_REL(d6.z);
+}
 
-    ID3D11Device* d = d6.dev;
-    const DXGI_FORMAT u16 = DXGI_FORMAT_R16_UINT, rgba = DXGI_FORMAT_R8G8B8A8_UNORM;
+// Everything whose size depends on the scale.
+static int d6_targets(void) {
+    enum { RTV = D3D11_BIND_RENDER_TARGET, SRV = D3D11_BIND_SHADER_RESOURCE };
+
+    const DXGI_FORMAT rgba = DXGI_FORMAT_R8G8B8A8_UNORM;
+    UINT w = D6_W * D6_S, h = D6_H * D6_S;
     for (int i = 0; i < 2; i++) {
         D6Target* r = &d6.tg[i];
-        r->t = d6_texture(DXGI_FORMAT_R8G8B8A8_TYPELESS, W, H, 1, D6_MS, RTV | SRV, D3D11_USAGE_DEFAULT);
+        r->t = d6_texture(DXGI_FORMAT_R8G8B8A8_TYPELESS, w, h, 1, D6_MS, RTV | SRV, D3D11_USAGE_DEFAULT);
         r->v = d6_rtv(r->t, rgba, D6_MS);
-        r->low = d6_texture(u16, D6_W, D6_H, 1, 1, RTV | SRV, D3D11_USAGE_DEFAULT);
-        r->lowv = d6_rtv(r->low, u16, 1);
-        r->lows = d6_srv(r->low, u16, 1);
-        r->mem = (WORD*)calloc(D6_W * D6_H, 2);
-        if (!r->v || !r->lowv || !r->lows || !r->mem)
-            return 0;
+        r->known = 0;
     }
-    d6.one = d6_texture(rgba, W, H, 1, 1, SRV, D3D11_USAGE_DEFAULT);
+    d6.one = d6_texture(rgba, w, h, 1, 1, SRV, D3D11_USAGE_DEFAULT);
     d6.ones = d6_srv(d6.one, rgba, 1);
-    d6.up = d6_texture(u16, D6_W, D6_H, 1, 1, SRV, D3D11_USAGE_DEFAULT);
-    d6.ups = d6_srv(d6.up, u16, 1);
-    d6.rd = d6_texture(u16, D6_W, D6_H, 1, 1, 0, D3D11_USAGE_STAGING);
-    d6.z = d6_texture(DXGI_FORMAT_R16_TYPELESS, W, H, 1, D6_MS, D3D11_BIND_DEPTH_STENCIL | SRV, D3D11_USAGE_DEFAULT);
+    d6.z = d6_texture(DXGI_FORMAT_R16_TYPELESS, w, h, 1, D6_MS, D3D11_BIND_DEPTH_STENCIL | SRV, D3D11_USAGE_DEFAULT);
     d6.zs = d6_srv(d6.z, DXGI_FORMAT_R16_UNORM, D6_MS);
-    d6.zlow = d6_texture(u16, D6_W, D6_H, 1, 1, RTV, D3D11_USAGE_DEFAULT);
-    d6.zlowv = d6_rtv(d6.zlow, u16, 1);
-    d6.ramp = d6_texture(DXGI_FORMAT_R16G16B16A16_UNORM, 256, 1, 1, 1, SRV, D3D11_USAGE_DEFAULT);
-    d6.ramps = d6_srv(d6.ramp, DXGI_FORMAT_R16G16B16A16_UNORM, 1);
-    if (!d6.ones || !d6.ups || !d6.rd || !d6.zs || !d6.zlowv || !d6.ramps)
+    if (!d6.tg[0].v || !d6.tg[1].v || !d6.ones || !d6.zs)
         return 0;
     D3D11_DEPTH_STENCIL_VIEW_DESC zd;
     memset(&zd, 0, sizeof zd);
     zd.Format = DXGI_FORMAT_D16_UNORM;
     zd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DMS;
-    if (d6_bad("glebia", ID3D11Device_CreateDepthStencilView(d, (ID3D11Resource*)d6.z, &zd, &d6.zv)))
+    return !d6_bad("glebia", ID3D11Device_CreateDepthStencilView(d6.dev, (ID3D11Resource*)d6.z, &zd, &d6.zv));
+}
+
+static int d6_make(void) {
+    enum { RTV = D3D11_BIND_RENDER_TARGET, SRV = D3D11_BIND_SHADER_RESOURCE };
+
+    ID3D11Device* d = d6.dev;
+    const DXGI_FORMAT u16 = DXGI_FORMAT_R16_UINT;
+    if (!d6.scale)
+        d6.scale = d6.want = 3;
+    if (!d6_targets()) {
+        d6_targets_free();
+        if (d6.scale < 2)
+            return 0;
+        d6.scale = d6.want = 1;
+        if (!d6_targets())
+            return 0;
+    }
+    for (int i = 0; i < 2; i++) {
+        D6Target* r = &d6.tg[i];
+        r->low = d6_texture(u16, D6_W, D6_H, 1, 1, RTV | SRV, D3D11_USAGE_DEFAULT);
+        r->lowv = d6_rtv(r->low, u16, 1);
+        r->lows = d6_srv(r->low, u16, 1);
+        r->mem = (WORD*)calloc(D6_W * D6_H, 2);
+        if (!r->lowv || !r->lows || !r->mem)
+            return 0;
+    }
+    d6.up = d6_texture(u16, D6_W, D6_H, 1, 1, SRV, D3D11_USAGE_DEFAULT);
+    d6.ups = d6_srv(d6.up, u16, 1);
+    d6.rd = d6_texture(u16, D6_W, D6_H, 1, 1, 0, D3D11_USAGE_STAGING);
+    d6.zlow = d6_texture(u16, D6_W, D6_H, 1, 1, RTV, D3D11_USAGE_DEFAULT);
+    d6.zlowv = d6_rtv(d6.zlow, u16, 1);
+    d6.ramp = d6_texture(DXGI_FORMAT_R16G16B16A16_UNORM, 256, 1, 1, 1, SRV, D3D11_USAGE_DEFAULT);
+    d6.ramps = d6_srv(d6.ramp, DXGI_FORMAT_R16G16B16A16_UNORM, 1);
+    if (!d6.ups || !d6.rd || !d6.zlowv || !d6.ramps)
         return 0;
     static const D3D11_INPUT_ELEMENT_DESC el[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
@@ -203,9 +238,29 @@ static int d6_start(void) {
     return 1;
 }
 
+// Called when the game sets up its display again: nothing is drawn yet and the old picture is no longer needed.
+static void d6_rescale(void) {
+    int old = d6.scale;
+    if (d6.want == old)
+        return;
+    D6_C(ClearState)(d6.ctx);
+    d6.fresh = 0;
+    for (d6.scale = d6.want;; d6.scale = old) {
+        d6_targets_free();
+        memset(gdp.tgt, 0, sizeof gdp.tgt);
+        gdp.nt = 0;
+        D6_C(Flush)(d6.ctx);
+        if (d6_targets() || d6.scale == old)
+            break;
+        logf("WLASNY: brak pamieci na %dx%d, zostaje poprzednia rozdzielczosc", D6_W * D6_S, D6_H * D6_S);
+    }
+    d6.want = d6.scale;
+    logf("WLASNY: cel %dx%d, MSAA %d", D6_W * D6_S, D6_H * D6_S, D6_MS);
+}
+
 // Target, depth and viewport the rest of the patch expects to find bound between two calls of the game.
 static void d6_home(void) {
-    D3D11_VIEWPORT v = {.5f, .5f, D6_W * D6_S, D6_H * D6_S, 0, 1};
+    D3D11_VIEWPORT v = {.5f, .5f, (float)(D6_W * D6_S), (float)(D6_H * D6_S), 0, 1};
     if (!d6.back)
         return;
     D6_C(OMSetRenderTargets)(d6.ctx, 1, &d6.back->rt->v, d6.zv);
@@ -281,7 +336,7 @@ static void d6_pass(ID3D11PixelShader* ps, ID3D11RenderTargetView* v, ID3D11Dept
     D6_C(PSSetShaderResources)(x, 0, 2, no);
 }
 
-static const RECT d6_low = {0, 0, D6_W, D6_H}, d6_big = {0, 0, D6_W* D6_S, D6_H* D6_S};
+static const RECT d6_low = {0, 0, D6_W, D6_H};
 
 static int d6_read(ID3D11Texture2D* from, WORD* to) {
     D3D11_MAPPED_SUBRESOURCE m;
@@ -302,7 +357,7 @@ static void d6_resolve(D6Target* r) {
 }
 
 static void d6_fetch(D6Target* r) {
-    static const D6Copy c = {{0}, {0}, {0, 0, D6_S}};
+    D6Copy c = {{0}, {0}, {0, 0, D6_S}};
     if (r->known)
         return;
     d6_resolve(r);
@@ -313,15 +368,16 @@ static void d6_fetch(D6Target* r) {
 
 // Only pixels the CPU has changed reach the big target, the rest keeps its full resolution.
 static void d6_push(D6Target* r) {
-    static const D6Copy c = {{0}, {0}, {0, 0, D6_S}};
+    D6Copy c = {{0}, {0}, {0, 0, D6_S}};
+    RECT all = {0, 0, D6_W * D6_S, D6_H * D6_S};
     D6_C(UpdateSubresource)(d6.ctx, (ID3D11Resource*)d6.up, 0, NULL, r->mem, D6_W * 2, 0);
-    d6_pass(d6.put, r->v, NULL, d6.ups, r->lows, &d6_big, &c);
+    d6_pass(d6.put, r->v, NULL, d6.ups, r->lows, &all, &c);
     D6_C(CopyResource)(d6.ctx, (ID3D11Resource*)r->low, (ID3D11Resource*)d6.up);
     d6_home();
 }
 
 static void d6_zfetch(WORD* to) {
-    static const D6Copy c = {{0}, {0}, {0, 0, D6_S}};
+    D6Copy c = {{0}, {0}, {0, 0, D6_S}};
     d6_pass(d6.deep, d6.zlowv, NULL, d6.zs, NULL, &d6_low, &c);
     d6_read(d6.zlow, to);
     d6_home();

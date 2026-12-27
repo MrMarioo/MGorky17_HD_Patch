@@ -211,7 +211,7 @@ WO psVis(float4 sp : SV_Position) {
 }
 
 float shadow(int l, float3 P, float3 n, float D) {
-    return cienPostaci(l, P + n * (0.5 + D * 0.0015), Lc[l].w * md.w, float2(0.3, 1.0));
+    return cienPostaci(l, P + n * (0.5 + D * 0.0015), Lc[l].w * md.w, float2(0.3, 1.0), 0);
 }
 
 float3 light(float2 sp, out float3 gloss) {
