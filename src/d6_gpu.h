@@ -3,6 +3,9 @@
 
 static double gd_ms(void);
 static void gd_adopt(ID3D11Device* d);
+static void dr_good(void);
+static void dr_modules(void);
+static void d6_lose(HRESULT why);
 
 static int d6_bad(const char* what, HRESULT hr) {
     static int n;
@@ -183,12 +186,54 @@ static void d6_ramp(void) {
     D6_C(UpdateSubresource)(d6.ctx, (ID3D11Resource*)d6.ramp, 0, NULL, t, sizeof t, 0);
 }
 
+// Gives up everything that lives on the card. The game has released its surfaces by now.
+static void d6_drop(void) {
+    if (d6.textures)
+        logf("WLASNY: %d tekstur zostalo na starej karcie", d6.textures);
+    dr_modules();
+    d6_targets_free();
+    for (int i = 0; i < 2; i++) {
+        D6_REL(d6.tg[i].lowv);
+        D6_REL(d6.tg[i].lows);
+        D6_REL(d6.tg[i].low);
+        free(d6.tg[i].mem);
+        d6.tg[i].mem = NULL;
+    }
+    IUnknown** one[] = {(IUnknown**)&d6.ups, (IUnknown**)&d6.up, (IUnknown**)&d6.rd, (IUnknown**)&d6.zlowv,
+        (IUnknown**)&d6.zlow, (IUnknown**)&d6.ramps, (IUnknown**)&d6.ramp, (IUnknown**)&d6.vs, (IUnknown**)&d6.vfull,
+        (IUnknown**)&d6.ps, (IUnknown**)&d6.down, (IUnknown**)&d6.put, (IUnknown**)&d6.blt, (IUnknown**)&d6.depth,
+        (IUnknown**)&d6.deep, (IUnknown**)&d6.show, (IUnknown**)&d6.il, (IUnknown**)&d6.cb, (IUnknown**)&d6.cc,
+        (IUnknown**)&d6.vb, (IUnknown**)&d6.ib, (IUnknown**)&d6.rcopy, (IUnknown**)&d6.dsno, (IUnknown**)&d6.scv};
+    for (int i = 0; i < sizeof one / sizeof *one; i++)
+        D6_REL(*one[i]);
+    for (int i = 0; i < 16; i++)
+        D6_REL(d6.smp[i / 4][i % 4]);
+    for (int i = 0; i < 169; i++)
+        D6_REL(d6.bl[i / 13][i % 13]);
+    for (int i = 0; i < 18; i++)
+        D6_REL(d6.ds[i / 9][i % 9]);
+    for (int i = 0; i < 4; i++)
+        D6_REL(d6.ra[i / 2][i % 2]);
+    d6.vpos = d6.ipos = 0;
+    d6.fresh = 0;
+    // A window takes a new flip chain only after the old one is really gone.
+    D6_C(ClearState)(d6.ctx);
+    D6_REL(d6.sc);
+    d6.sw = d6.sh = 0;
+    D6_C(Flush)(d6.ctx);
+    ULONG c = ID3D11DeviceContext_Release(d6.ctx), v = ID3D11Device_Release(d6.dev);
+    d6.ctx = NULL;
+    d6.dev = NULL;
+    d6.gen++;
+    D6_REL(d6.fac);
+    logf("WLASNY: stara karta zwolniona, zostalo odwolan %lu i %lu", c, v);
+}
+
 // The same card the light module would pick on its own: the one with the most memory.
-static int d6_start(void) {
-    if (d6.dev)
-        return 1;
-    if (d6.dead)
-        return 0;
+static int d6_take_card(void) {
+#ifdef FAIL_TEST
+    return 0;
+#endif
     d6.dead = 1;
     typedef HRESULT(WINAPI * Fac_t)(REFIID, void**);
     HMODULE m = LoadLibraryA("dxgi.dll");
@@ -227,7 +272,7 @@ static int d6_start(void) {
         D6_REL(d6.dev);
         return 0;
     }
-    for (int c = 0; c < 3; c++)
+    for (int c = 0; c < 3 && !d6.lost; c++)
         for (int i = 0; i < 256; i++)
             d6.gamma[c][i] = (WORD)(i * 257);
     d6_ramp();
@@ -236,6 +281,27 @@ static int d6_start(void) {
         D6_MS);
     gd_adopt(d6.dev);
     return 1;
+}
+
+static int d6_start(void) {
+    if (d6.dev && !d6.lost)
+        return 1;
+    if (d6.dead)
+        return 0;
+    if (!d6.lost)
+        return d6_take_card();
+    if (d6.dev)
+        d6_drop();
+    // The driver needs a moment to come back.
+    for (int i = 0; i < 60; i++) {
+        if (d6_take_card()) {
+            d6.lost = 0;
+            logf("WLASNY: karta odtworzona po %.1f s", i * .5);
+            return 1;
+        }
+        Sleep(500);
+    }
+    return 0;
 }
 
 // Called when the game sets up its display again: nothing is drawn yet and the old picture is no longer needed.
@@ -260,6 +326,7 @@ static void d6_rescale(void) {
 
 // Target, depth and viewport the rest of the patch expects to find bound between two calls of the game.
 static void d6_home(void) {
+    g_hd_half = .5f / D6_S;
     D3D11_VIEWPORT v = {.5f, .5f, (float)(D6_W * D6_S), (float)(D6_H * D6_S), 0, 1};
     if (!d6.back)
         return;
@@ -390,7 +457,7 @@ static void d6_stretch(ID3D11RenderTargetView* v, ID3D11DepthStencilView* z, con
     RECT r = {to->left * D6_S, to->top * D6_S, to->right * D6_S, to->bottom * D6_S};
     D6Copy c = {{(float)from->left, (float)from->top, (float)(from->right - from->left) / (r.right - r.left),
                     (float)(from->bottom - from->top) / (r.bottom - r.top)},
-        {from->left, from->top, from->right - 1, from->bottom - 1}, {r.left, r.top, D6_S}};
+        {from->left, from->top, from->right - 1, from->bottom - 1}, {r.left, r.top, D6_S, d6.hard}};
     D6_C(UpdateSubresource)(d6.ctx, (ID3D11Resource*)d6.up, 0, &b, mem, pitch, 0);
     d6_pass(z ? d6.depth : d6.blt, v, z, d6.ups, NULL, &r, &c);
     d6_home();
@@ -444,7 +511,15 @@ static RECT d6_frame(int w, int h) {
 
 static void d6_present(D6Target* r, int wait) {
     static const float black[4] = {0, 0, 0, 1};
-    if (!d6_chain())
+    HRESULT gone = d6.lost ? S_OK : ID3D11Device_GetDeviceRemovedReason(d6.dev);
+#ifdef RESET_TEST
+    static int nth;
+    if (++nth % RESET_TEST == 0)
+        gone = E_FAIL;
+#endif
+    if (FAILED(gone))
+        d6_lose(gone);
+    if (d6.lost || !d6_chain())
         return;
     RECT q = d6_frame(d6.sw, d6.sh);
     D6Copy c = {{0, 0, 1.f / (q.right - q.left), 1.f / (q.bottom - q.top)}, {0}, {q.left, q.top, 1}};
@@ -453,8 +528,11 @@ static void d6_present(D6Target* r, int wait) {
     d6_pass(d6.show, d6.scv, NULL, d6.ones, d6.ramps, &q, &c);
     HRESULT hr = IDXGISwapChain1_Present(d6.sc, wait, 0);
     d6_bad("Present", hr);
-    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
-        d6_bad("powod utraty karty", ID3D11Device_GetDeviceRemovedReason(d6.dev));
+    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
+        d6_lose(ID3D11Device_GetDeviceRemovedReason(d6.dev));
+        return;
+    }
+    dr_good();
     d6_home();
     d6.frames++;
     double t = gd_ms();

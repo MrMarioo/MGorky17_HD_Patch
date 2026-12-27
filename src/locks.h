@@ -393,6 +393,18 @@ static void __cdecl h_ZUnlock(void) {
                 n += lk_zp[y * lk_zpitch / 2 + x] != 0xFFFF;
         logf("LOCKI: glebia planszy %s: gra zapisala %.2f%% ekranu", g_level, n / 3072.0);
     }
+#ifdef DEPTH_DUMP
+    static int nth;
+    if (ours && ++nth % 120 == 0) {
+        char p[MAX_PATH];
+        _snprintf(p, MAX_PATH, "%smod\\depth_%s.bin", g_dir, g_level);
+        FILE* f = fopen(p, "wb");
+        for (int y = 0; f && y < 480; y++)
+            fwrite(lk_zp + y * lk_zpitch / 2, 2, 640, f);
+        if (f)
+            fclose(f);
+    }
+#endif
     double t = gd_ms();
     o_ZUnlock();
     if (ours)

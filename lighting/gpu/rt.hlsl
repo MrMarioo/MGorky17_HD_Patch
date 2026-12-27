@@ -31,7 +31,13 @@ cbuffer C : register(b0) {
     float4 Lk[MAXL];
     int4 Pq;
     float4 Oz;
+    int4 Pq2;  // x: 1 = light samples keep the surface of their own pixel
 };
+
+// Height above the floor. Maps with several storeys (Lx[2].z = 1) have no single floor height, there every level surface is a floor.
+float above(float3 p, float3 n) {
+    return Lx[2].z > 0 ? 60 * (1 - smoothstep(0.75, 0.95, n.z)) : abs(p.z - Lx[0].z);
+}
 
 // Lk[l].yzw: a vertical wall (floor normal towards the lamp, offset) that blocks the lamp behind it; zero = none.
 float wall(int l, float2 p) {
@@ -239,6 +245,31 @@ void surf(int2 p, out float3 P, out float3 n, out float zPerWorld) {
     zPerWorld = length(proj(P + toCam).z - proj(P).z);
 }
 
+// Near an edge of the depth a light sample may belong to the surface of a neighbouring pixel; the same smooth outline as psDepth in d6.hlsl.
+int2 onSide(int2 p, float2 sub) {
+    int2 b = p + int2(sub.x < 0 ? -1 : 0, sub.y < 0 ? -1 : 0);
+    float2 f = float2(p - b) + sub;
+    float4 c = float4(depAt(b), depAt(b + int2(1, 0)), depAt(b + int2(0, 1)), depAt(b + 1));
+    float lo = min(min(c.x, c.y), min(c.z, c.w)), hi = max(max(c.x, c.y), max(c.z, c.w));
+    if (lo <= 0 || length(unproj(p, zc(lo)) - unproj(p, zc(hi))) < 8)
+        return p;
+    float mid = (lo + hi) / 2;
+    static const float K[5] = {1, 4, 6, 4, 1};
+    float4 s = 0;
+    [unroll] for (int y = 0; y < 6; y++)[unroll] for (int x = 0; x < 6; x++) {
+        float n = depAt(b + int2(x - 2, y - 2)) > mid;
+        float2 kx = float2(x < 5 ? K[min(x, 4)] : 0, x > 0 ? K[max(x - 1, 0)] : 0);
+        float2 ky = float2(y < 5 ? K[min(y, 4)] : 0, y > 0 ? K[max(y - 1, 0)] : 0);
+        s += n * float4(kx * ky.x, kx * ky.y);
+    }
+    s /= 256;
+    float4 near = c > mid, w = float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y);
+    s = near ? max(s, .58) : min(s, .42);
+    float4 k = (w + 1e-3) * (dot(s, w) > .5 ? near : 1 - near);
+    float m = max(max(k.x, k.y), max(k.z, k.w));
+    return b + (k.x == m ? int2(0, 0) : k.y == m ? int2(1, 0) : k.z == m ? int2(0, 1) : int2(1, 1));
+}
+
 float3 mist(int2 p, float2 seed, int NSM, int nlm) {
     float dP = depAt(p);
     float3 P = dP > 0 ? wpos(p) : unproj(p, zc(prm.y + 0.5 * prm.z));
@@ -293,6 +324,19 @@ float gainAvg(int2 p) {
     return gs / 25;
 }
 
+// True where neither the light nor the shadow of the lamp can reach, with a margin above CIEN_POZA.
+bool unreached(int l, float3 P) {
+    const float M = 140;
+    float3 v = P - Lp[l].xyz;
+    if (length(v) > Lp[l].w + M)
+        return true;
+    float c = Ld[l].w;
+    if (c < 0.1)
+        return false;
+    float ax = dot(v, Ld[l].xyz), side = length(v - ax * Ld[l].xyz);
+    return side * c - ax * sqrt(1 - c * c) > M;
+}
+
 [numthreads(8, 8, 1)] void pre(uint3 id
                                : SV_DispatchThreadID) {
     int2 p = int2(id.xy);
@@ -305,7 +349,7 @@ float gainAvg(int2 p) {
     }
     if (Pq.y == 2) {  // removes the sampling noise once, so the blur of every frame can be narrow
         float v = ST[Pq.x * N + i];
-        if (depAt(p) > 0) {
+        if (depAt(p) > 0 && (Pq.x >= Pq.z || !unreached(Pq.x, wpos(p)))) {
             float3 P = wpos(p), n = float3(ST[(Pq.z + 5) * N + i], ST[(Pq.z + 6) * N + i], ST[(Pq.z + 7) * N + i]);
             float a = 0, ws = 0, a2 = 0, w2 = 0;
             for (int y = -3; y <= 3; y++)
@@ -395,9 +439,11 @@ float gainAvg(int2 p) {
     float zw;
     surf(p, P, n, zw);
     float rnd = hash(float2(p) + 17.0);
-    if (Pq.x < Pq.z)
-        ST[Pq.x * N + i] = bgVis(Pq.x, P, zw, rnd, 32, false) / 32;
-    else
+    if (Pq.x < Pq.z) {
+        float v = 1;
+        [branch] if (!unreached(Pq.x, P)) v = bgVis(Pq.x, P, zw, rnd, 32, false) / 32;
+        ST[Pq.x * N + i] = v;
+    } else
         ST[Pq.x * N + i] = aoBg(p, P, n, rnd, 24);
 }[numthreads(8, 8, 1)] void main(uint3 id
                                  : SV_DispatchThreadID) {
@@ -406,6 +452,11 @@ float gainAvg(int2 p) {
         return;
     int2 g = int2(id.xy / (uint)R), p = g + scr.xy;
     float2 sub = (float2(id.xy) + 0.5) / R - 0.5 - float2(g);
+    if (R > 1 && !Pq2.x) {
+        int2 q = onSide(p, sub);
+        sub += p - q;
+        p = q;
+    }
     float d = depAt(p);
     if (d > 0 && p.x < dim.x && p.y < dim.y) {
         float3 P = wpos(p);
@@ -488,7 +539,7 @@ float gainAvg(int2 p) {
                 vis = bgVis(l, P, zPerWorld, rnd, NS, true);
             vis = lerp(NS, vis, Lk[l].x);
             float kc = 1 - Oz.w * smoothstep(0.32, 0.92, D / Lp[l].w);
-            float oc = (1 - vis / NS) * min(1, a * f * e * 16) * CIENT * kc * saturate(1 - abs(P.z - Lx[0].z) / 40);
+            float oc = (1 - vis / NS) * min(1, a * f * e * 16) * CIENT * kc * saturate(1 - above(P, n) / 40);
             float il = e * a * f;
             eBez += il;
             if (dim.w < 0 && cs > 0) {
@@ -511,7 +562,7 @@ float gainAvg(int2 p) {
         for (int ci = 0; ci < nc; ci++) {
             float2 dxy = P.xy - Cs[ci].xy;
             float rr = Cs[ci].w;
-            float h = saturate(1 - abs(P.z - Lx[0].z) / 25);
+            float h = saturate(1 - above(P, n) / 25);
             ao = max(ao, exp(-dot(dxy, dxy) / (rr * rr * 0.16)) * h);
         }
         float so = 0;
@@ -521,7 +572,7 @@ float gainAvg(int2 p) {
         } else
             so = aoBg(p, P, n, rnd, 12);
         // Lx[1].z: brightness of the floor that no lamp reaches.
-        float pod = lerp(1, lerp(Lx[1].z, 1, smoothstep(0, PODL_SW, eBez)), saturate(1.5 - abs(P.z - Lx[0].z) / 20));
+        float pod = lerp(1, lerp(Lx[1].z, 1, smoothstep(0, PODL_SW, eBez)), saturate(1.5 - above(P, n) / 20));
         float dark = 1 - (1 - 0.75 * ao) * (1 - SSAO * so) * pod;
         BA[io] = float4(E, occl);
         BB[io] = float4(zs, zPerWorld, dark, 1);

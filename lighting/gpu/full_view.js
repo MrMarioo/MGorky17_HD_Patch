@@ -1,12 +1,14 @@
-// node full_view.js LEVEL OUT.png [before]: the whole background of a level from levels\ with its light (LEVEL.g17l), without characters; "before" puts the original on top
+// node full_view.js LEVEL OUT.png [before]: the whole background of a battle or a walking room with its light (LEVEL.g17l), without characters; "before" puts the original on top
 const {execFile} = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'),
       S = require('../../tools/spr_lib.js');
 const s = fs.readFileSync(__dirname + '/../../tools/g17tex.js', 'utf8'),
       rd = new Function('require',
           s.slice(0, s.indexOf('// ---------- commands')).replace("'use strict';", '') + ';return readPng;')(require);
-const [, , n, out, before] = process.argv, H = rd(`${__dirname}/../levels/${n}/o.png`), {w, h} = H,
-                   top = before ? h + 8 : 0, o = Buffer.alloc(w * (h + top) * 3), M = new Float32Array(w * h),
-                   T = fs.mkdtempSync(path.join(os.tmpdir(), 'fv_'));
+const [, , n, out, before] = process.argv,
+                   H = rd(`${__dirname}/../${fs.existsSync(`${__dirname}/../levels/${n}`) ? 'levels' : 'rooms'}/${
+                       n}/o.png`),
+                   {w, h} = H, top = before ? h + 8 : 0, o = Buffer.alloc(w * (h + top) * 3),
+                   M = new Float32Array(w * h), T = fs.mkdtempSync(path.join(os.tmpdir(), 'fv_'));
 const steps = (n, s) => {
     const a = [];
     for (let i = 0; i < n - s; i += s - 80)

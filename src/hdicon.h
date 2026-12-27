@@ -29,25 +29,39 @@ typedef struct {
     BYTE id[32];
     DWORD hash;
     int n;
-    HdFrame f[4];
+    HdFrame* f;
 } HdIcon;
+
+#define HD_ICONS 220
 
 typedef struct {
     HdFrame* f;
-    int x, y, x0, y0, w, h, held;
+    int x, y, x0, y0, w, h, held, u, v;  // u, v: corner of the picture in its texture
+    DWORD tint;
     WORD *bg, *after, *snap;
     BYTE* vis;
 } HdRec;
 
-static HdIcon g_hd[160];
+static HdIcon g_hd[HD_ICONS];
 static int g_nhd, g_hd_on, g_hd_locked;
-#define HD_REC 64
+#define HD_REC 1500
 static HdRec g_rec[HD_REC];
-static int g_nrec;
+static int g_nrec, g_hd_frame = 1;
+static float g_hd_half = .5f;  // half a target pixel in game pixels: Direct3D 6 puts whole numbers at pixel centres
 
 static struct {
     DWORD draws, presents, shown, vis, hid, quads, t0;
+    double ms;
 } g_hs;
+
+static double hd_ms(void) {
+    static LARGE_INTEGER f;
+    LARGE_INTEGER t;
+    if (!f.QuadPart)
+        QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t);
+    return t.QuadPart * 1000.0 / f.QuadPart;
+}
 
 static void hd_off(const char* why, HRESULT hr) {
     g_hd_on = 0;
@@ -63,7 +77,7 @@ static void hd_load(const char* dir) {
     if (h == INVALID_HANDLE_VALUE)
         return;
     do {
-        if (g_nhd >= 160)
+        if (g_nhd >= HD_ICONS)
             break;
         _snprintf(p, MAX_PATH, "%s%s", dir, fd.cFileName);
         FILE* f = fopen(p, "rb");
@@ -73,8 +87,9 @@ static void hd_load(const char* dir) {
         memset(I, 0, sizeof *I);
         char m[4];
         int ok = fread(m, 1, 4, f) == 4 && (!memcmp(m, "HDI1", 4) || !memcmp(m, "HDI2", 4)) &&
-                 fread(&I->n, 4, 1, f) == 1 && I->n > 0 && I->n <= 4 && fread(I->id, 32, 1, f) == 1 &&
+                 fread(&I->n, 4, 1, f) == 1 && I->n > 0 && I->n <= 64 && fread(I->id, 32, 1, f) == 1 &&
                  (m[3] == '1' || fread(&I->hash, 4, 1, f) == 1);
+        ok = ok && (I->f = (HdFrame*)calloc(I->n, sizeof(HdFrame)));
         for (int i = 0; ok && i < I->n; i++) {
             HdFrame* q = &I->f[i];
             ok = fread(&q->w, 4, 3, f) == 3 && q->w > 0 && q->h > 0 && q->w <= 640 && q->h <= 480 && q->scale >= 1 &&
@@ -145,10 +160,41 @@ static void hd_free(void) {
     for (int i = 0; i < g_nrec; i++)
         free(g_rec[i].bg);
     g_nrec = 0;
+    g_hd_frame++;
+}
+
+// clip: left, top, right, bottom (inclusive)
+static HdRec* hd_record(HdFrame* f, int x, int y, int fw, int fh, const int* clip, BYTE* base, int pitch) {
+    if (!g_hd_locked || HD_SOFT || g_nrec >= HD_REC)
+        return NULL;
+    int W = (int)HD_FW[2], H = (int)HD_FW[3], x0 = max(max(x, clip[0]), 0), y0 = max(max(y, clip[1]), 0),
+        x1 = min(min(x + fw, clip[2] + 1), W), y1 = min(min(y + fh, clip[3] + 1), H);
+    if (x1 <= x0 || y1 <= y0)
+        return NULL;
+    HdRec* r = &g_rec[g_nrec];
+    memset(r, 0, sizeof *r);
+    r->f = f;
+    r->x = x;
+    r->y = y;
+    r->x0 = x0;
+    r->y0 = y0;
+    r->w = x1 - x0;
+    r->h = y1 - y0;
+    r->tint = 0xFFFFFFFF;
+    size_t n = (size_t)r->w * r->h;
+    r->bg = (WORD*)malloc(n * 7);
+    if (!r->bg)
+        return NULL;
+    r->after = r->bg + n;
+    r->snap = r->after + n;
+    r->vis = (BYTE*)(r->snap + n);
+    hd_copy(r->bg, r, base, pitch);
+    return r;
 }
 
 // around the game's sprite draw: hd_before returns the record (or NULL), hd_after finishes it
-static HdRec* hd_before(BYTE* self, int x, int y, int frame) {
+// part: x, y, width, height inside a raw frame, or NULL for all of it.
+static HdRec* hd_before(BYTE* self, int x, int y, int frame, const int* part) {
     if (!g_hd_on || !g_hd_locked || HD_SOFT || g_nrec >= HD_REC)
         return NULL;
     HdFrame* f = hd_find(self, frame);
@@ -162,28 +208,16 @@ static HdRec* hd_before(BYTE* self, int x, int y, int frame) {
     }
     if (HD_BASE != HD_LOCKED)
         return NULL;
-    int W = (int)HD_FW[2], H = (int)HD_FW[3], x0 = max(max(x, HD_CLIP[0]), 0), y0 = max(max(y, HD_CLIP[1]), 0),
-        x1 = min(min(x + f->w, HD_CLIP[2] + 1), W), y1 = min(min(y + f->h, HD_CLIP[3] + 1), H);
-    if (x1 <= x0 || y1 <= y0)
-        return NULL;
-    HdRec* r = &g_rec[g_nrec];
-    memset(r, 0, sizeof *r);
-    r->f = f;
-    r->x = x;
-    r->y = y;
-    r->x0 = x0;
-    r->y0 = y0;
-    r->w = x1 - x0;
-    r->h = y1 - y0;
-    size_t n = (size_t)r->w * r->h;
-    r->bg = (WORD*)malloc(n * 7);
-    if (!r->bg)
-        return NULL;
-    r->after = r->bg + n;
-    r->snap = r->after + n;
-    r->vis = (BYTE*)(r->snap + n);
-    hd_copy(r->bg, r, HD_BASE, HD_PITCH);
-    return r;
+    int clip[4] = {HD_CLIP[0], HD_CLIP[1], HD_CLIP[2], HD_CLIP[3]};
+    if (part && *(const WORD*)(*(BYTE**)(self + 0x10) + 16 + frame * 8) & 0x8000) {
+        clip[0] = max(clip[0], x);
+        clip[1] = max(clip[1], y);
+        clip[2] = min(clip[2], x + part[2] - 1);
+        clip[3] = min(clip[3], y + part[3] - 1);
+        x -= part[0];
+        y -= part[1];
+    }
+    return hd_record(f, x, y, f->w, f->h, clip, HD_BASE, HD_PITCH);
 }
 
 static void hd_after(HdRec* r) {
@@ -193,16 +227,19 @@ static void hd_after(HdRec* r) {
 }
 
 static void hd_lock(BYTE* base, int pitch) {
+    double t = hd_ms();
     g_hd_locked = 1;
     for (int i = 0; i < g_nrec; i++)
         if (g_rec[i].held)
             hd_copy(g_rec[i].snap, &g_rec[i], base, pitch);
+    g_hs.ms += hd_ms() - t;
 }
 
 static void hd_unlock(BYTE* base, int pitch) {
     if (!g_hd_locked)
         return;
     g_hd_locked = 0;
+    double t = hd_ms();
     for (int i = g_nrec - 1; i >= 0; i--) {
         HdRec* r = &g_rec[i];
         for (int y = 0; y < r->h; y++) {
@@ -222,6 +259,7 @@ static void hd_unlock(BYTE* base, int pitch) {
         }
         r->held = 1;
     }
+    g_hs.ms += hd_ms() - t;
 }
 
 static HRESULT CALLBACK hd_fmt(DDPIXELFORMAT* pf, void* u) {
@@ -313,14 +351,14 @@ static int hd_quads(HdRec* r, D3DTLVERTEX* v, int maxq) {
             static const int ix[6] = {0, 1, 2, 0, 2, 3};
             for (int j = 0; j < 6; j++, v++) {
                 float* q = c[ix[j]];
-                v->sx = q[0] - .5f;
-                v->sy = q[1] - .5f;
+                v->sx = q[0] - g_hd_half;
+                v->sy = q[1] - g_hd_half;
                 v->sz = 0;
                 v->rhw = 1;
-                v->color = 0xFFFFFFFF;
+                v->color = r->tint;
                 v->specular = 0;
-                v->tu = (q[0] - r->x) * k / r->f->tw;
-                v->tv = (q[1] - r->y) * k / r->f->th;
+                v->tu = ((q[0] - r->x) * k + r->u) / r->f->tw;
+                v->tv = ((q[1] - r->y) * k + r->v) / r->f->th;
             }
         }
         na = nr;
@@ -333,6 +371,15 @@ static int hd_quads(HdRec* r, D3DTLVERTEX* v, int maxq) {
     return nq;
 }
 
+static void hd_release(HdFrame* f) {
+    if (f->tex)
+        IDirect3DTexture2_Release(f->tex);
+    if (f->surf)
+        IDirectDrawSurface4_Release(f->surf);
+    f->tex = NULL;
+    f->surf = NULL;
+}
+
 static void hd_draw(void) {
     static const DWORD rs[][2] = {{D3DRENDERSTATE_ZENABLE, 0}, {D3DRENDERSTATE_ZWRITEENABLE, 0},
         {D3DRENDERSTATE_ALPHABLENDENABLE, 1}, {D3DRENDERSTATE_SRCBLEND, D3DBLEND_SRCALPHA},
@@ -341,11 +388,12 @@ static void hd_draw(void) {
         {D3DRENDERSTATE_SPECULARENABLE, 0}, {D3DRENDERSTATE_SHADEMODE, D3DSHADE_GOURAUD},
         {D3DRENDERSTATE_COLORKEYENABLE, 0}, {D3DRENDERSTATE_STENCILENABLE, 0}, {D3DRENDERSTATE_TEXTUREPERSPECTIVE, 1},
         {D3DRENDERSTATE_WRAP0, 0}};
-    static const DWORD ts[][3] = {{0, D3DTSS_COLOROP, D3DTOP_SELECTARG1}, {0, D3DTSS_COLORARG1, D3DTA_TEXTURE},
-        {0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1}, {0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE}, {0, D3DTSS_TEXCOORDINDEX, 0},
-        {0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP}, {0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP},
-        {0, D3DTSS_MAGFILTER, D3DTFG_LINEAR}, {0, D3DTSS_MINFILTER, D3DTFN_LINEAR}, {0, D3DTSS_MIPFILTER, D3DTFP_NONE},
-        {1, D3DTSS_COLOROP, D3DTOP_DISABLE}, {1, D3DTSS_ALPHAOP, D3DTOP_DISABLE}};
+    static const DWORD ts[][3] = {{0, D3DTSS_COLOROP, D3DTOP_MODULATE}, {0, D3DTSS_COLORARG1, D3DTA_TEXTURE},
+        {0, D3DTSS_COLORARG2, D3DTA_DIFFUSE}, {0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1},
+        {0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE}, {0, D3DTSS_TEXCOORDINDEX, 0}, {0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP},
+        {0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP}, {0, D3DTSS_MAGFILTER, D3DTFG_LINEAR},
+        {0, D3DTSS_MINFILTER, D3DTFN_LINEAR}, {0, D3DTSS_MIPFILTER, D3DTFP_NONE}, {1, D3DTSS_COLOROP, D3DTOP_DISABLE},
+        {1, D3DTSS_ALPHAOP, D3DTOP_DISABLE}};
 
     enum { NR = sizeof rs / sizeof rs[0], NT = sizeof ts / sizeof ts[0], MAXQ = 4000 };
 
@@ -394,22 +442,30 @@ static void hd_draw(void) {
     }
     IDirect3DDevice3_GetTexture(dev, 0, &t0);
     hr = S_OK;
-    for (int i = 0; i < g_nrec && SUCCEEDED(hr); i++) {
-        HdRec* r = &g_rec[i];
-        if (!r->held)
+    int nq = 0;
+    IDirect3DTexture2* tex = NULL;
+    for (int i = 0; i <= g_nrec && SUCCEEDED(hr); i++) {
+        HdRec* r = i < g_nrec ? &g_rec[i] : NULL;
+        if (r && !r->held)
             continue;
-        int nq = hd_quads(r, vb, MAXQ);
-        g_hs.quads += nq;
+        if (nq && (!r || r->f->tex != tex || nq > MAXQ / 2)) {
+            IDirect3DDevice3_SetTexture(dev, 0, tex);
+            for (int a = 0; a < nq && SUCCEEDED(hr); a += 100)
+                hr = IDirect3DDevice3_DrawPrimitive(dev, D3DPT_TRIANGLELIST, D3DFVF_TLVERTEX, vb + a * 6,
+                    min(100, nq - a) * 6, D3DDP_DONOTUPDATEEXTENTS);
+            g_hs.quads += nq;
+            nq = 0;
+        }
+        if (!r)
+            break;
+        tex = r->f->tex;
+        nq += hd_quads(r, vb + nq * 6, MAXQ - nq);
         g_hs.shown++;
         for (int k = 0; k < r->w * r->h; k++)
             if (r->vis[k])
                 g_hs.vis++;
             else
                 g_hs.hid++;
-        IDirect3DDevice3_SetTexture(dev, 0, r->f->tex);
-        for (int a = 0; a < nq && SUCCEEDED(hr); a += 100)
-            hr = IDirect3DDevice3_DrawPrimitive(
-                dev, D3DPT_TRIANGLELIST, D3DFVF_TLVERTEX, vb + a * 6, min(100, nq - a) * 6, D3DDP_DONOTUPDATEEXTENTS);
     }
     IDirect3DDevice3_SetTexture(dev, 0, t0);
     if (t0)
@@ -436,20 +492,22 @@ static void hd_draw(void) {
 }
 
 static void hd_present(void) {
-    if (!g_nhd)
+    if (!g_nhd && !g_hd_on)
         return;
     g_hs.presents++;
+    double at = hd_ms();
     if (g_hd_on && g_nrec)
         hd_draw();
     hd_free();
+    g_hs.ms += hd_ms() - at;
     DWORD t = GetTickCount();
     if (!g_hs.t0)
         g_hs.t0 = t;
     if (t - g_hs.t0 >= 5000) {
         if (g_hs.draws)
             logf(
-                "IKONY: 5 s: klatek %lu, rysowan gry %lu, ostrych %lu, piksele widoczne %lu zasloniete %lu, prostokatow %lu",
-                g_hs.presents, g_hs.draws, g_hs.shown, g_hs.vis, g_hs.hid, g_hs.quads);
+                "IKONY: 5 s: klatek %lu, rysowan gry %lu, ostrych %lu, piksele widoczne %lu zasloniete %lu, prostokatow %lu, %.2f ms na klatke",
+                g_hs.presents, g_hs.draws, g_hs.shown, g_hs.vis, g_hs.hid, g_hs.quads, g_hs.ms / g_hs.presents);
         memset(&g_hs, 0, sizeof g_hs);
         g_hs.t0 = t;
     }

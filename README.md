@@ -1,12 +1,27 @@
 # Gorky 17 HD Patch
 
-A graphics mod for **Gorky 17** (1999, Steam version): new character models, sharper textures and icons, and real-time lighting. Work in progress.
+A graphics mod for **Gorky 17** (1999, Steam version): new character models, sharper textures and icons, and real-time lighting.
 
-- **Lighting:** lamps, shadows and character-on-character shadows computed on the GPU (Direct3D 11), on nine port battle maps so far
+- **Lighting:** lamps, shadows and character-on-character shadows computed on the GPU (Direct3D 11), on all 44 battles and 23 walking maps
 - **Fire:** shots, explosions and burning characters light up their surroundings
 - **Models:** remade heroes, monsters and weapons that use the original skeletons and animations
-- **Interface:** sharp inventory icons and portraits
-- **Speed:** faster skinning, textures loaded on demand
+- **Backgrounds:** sharper battle backgrounds, as close to the originals as possible
+- **Interface:** sharp text, panels, inventory icons and portraits, window mode and resolution in the options menu
+- **Speed:** smooth 60 fps movement, faster skinning, textures loaded on demand
+
+## Installing
+
+You need the Steam version of Gorky 17 with the game language set to Polish (other languages have different files and are not supported yet), Windows 10 or 11, and about 3.5 GB of free space.
+
+1. Download `Gorky17_HD_Setup.exe` from [Releases](../../releases/latest).
+2. Run it and click **Install**. It finds the game in Steam by itself.
+3. Start the game from Steam.
+
+The program is not signed, so Windows may warn you about an unknown publisher: choose **More info**, then **Run anyway**. Each release lists the SHA-256 checksum of the file.
+
+Run the setup program again after using "Verify integrity of game files" in Steam, because that restores the original `gorky17.exe`.
+
+To remove the mod, use **Gorky 17 HD** in Windows settings (Apps) or `Gorky17_HD_Uninstall.exe` in the game folder. Saved games stay.
 
 ## Folders
 
@@ -19,16 +34,16 @@ A graphics mod for **Gorky 17** (1999, Steam version): new character models, sha
 | `textures/` | Texture scripts and the packer (`pack_all.ps1`) |
 | `icons/` | Scripts that build inventory icons and portraits |
 | `effects/` | Fire and explosion frames |
-| `installer/` | Install, uninstall and display settings |
+| `installer/` | Setup program and the scripts that pack the mod files |
 | `steam/` | Before and after comparison images |
 
 ## This repository holds code only
 
-Models, textures, finished packs and game files are not included, so cloning it does not give you a playable mod. You also need your own copy of the game.
+Models, textures, finished packs and game files are not included, so cloning it does not give you a playable mod. Use the setup program for that. You also need your own copy of the game.
 
 ## Building the patch
 
-You need Windows, Visual Studio 2022 Community with C++ (x86) and Windows SDK 10.0.22621, both in their default folders. For other versions, change the paths in `src\build_patch.bat` and `lighting\gpu\gdev_shaders.bat`.
+You need Windows and Visual Studio 2022 with C++ (x86) and a Windows SDK. The scripts find both by themselves.
 
 ```bat
 src\build_patch.bat
@@ -36,38 +51,32 @@ src\build_patch.bat
 
 This creates `src\winmm_rys.dll`. To try it:
 
-1. Put [dgVoodoo2](https://dege.freeweb.hu/) (`DDraw.dll`, `D3DImm.dll`) in the game folder.
-2. Copy the patch there as `winmm.dll`, next to `gorky17.exe`.
-3. To undo it, delete `winmm.dll`.
+1. Copy the patch to the game folder as `winmm.dll`, next to `gorky17.exe`.
+2. To undo it, delete `winmm.dll`.
+
+The patch draws the game with Direct3D 11 by itself. [dgVoodoo2](https://dege.freeweb.hu/) is no longer needed.
 
 The patch writes a log to `g17mod.log` in the game folder.
 
 Lighting also needs a file for each map in `mod\swiatlo`. `level2.js` builds these from map data extracted from the game.
 
-## Planned: installer
+## Building the setup program
 
-Not started yet. Goal: every merge to `main` makes GitHub Actions build `Gorky17_HD_Setup.exe` and publish it in Releases.
+Every merge to `main` makes GitHub Actions build the patch and `Gorky17_HD_Setup.exe` and publish it as the newest release (`.github/workflows/release.yml`). Older builds are deleted.
 
-**Where the models and textures come from.** They are not in this repository, so they go into a separate package in Releases (about 306 MB compressed), uploaded again only when they change. The workflow builds `winmm.dll` from source and adds that package.
+**Mod files.** Models, textures, icons and lighting are not in this repository. They are in one file, `package.bin` (872 MB), kept in a separate release. `installer/package.txt` lists its contents with checksums, and the build stops if the file does not match.
 
-**No original game files in the package.** The mod changes 333 of the 1710 files in `other.dat`. The package holds only those 333, and the installer takes the rest from the player's own copy.
+**No original game archives in the package.** The mod changes 339 of the 1710 files in `other.dat` and 140 of the 167 in `sprite.dat`. The package holds only those. The setup program takes the rest from the player's own copy and checks the result.
 
-**What the installer does** (a small C program without extra libraries):
+**Models for modders.** `Gorky17_HD_Models.zip` (782 MB) has the 97 new models (`.msh`, the format of the game) and their 97 textures (PNG). It is published next to the setup program. Players do not need it.
 
-1. Finds the game in Steam and checks its version.
-2. Backs up `gorky17.exe` and sets its 4 GB (Large Address Aware) flag.
-3. Builds `mod\dat\common\other.dat` from the player's file and the package.
-4. Copies the patch, icons and lighting files.
-5. Can remove all of it and restore the backup.
+After changing models, textures, icons or lighting:
 
-**To do**
+1. Run `installer\build_package.bat` on the computer that has these files.
+2. Create a **pre-release** with the tag `data-` plus the first 8 characters of `installer/package.txt`, and add `package.bin` and `Gorky17_HD_Models.zip` from `installer\out` to it.
+3. Commit the new `installer/package.txt`.
 
-- [ ] Confirm in the Steam version that the patch's own renderer works, because the installer will not include dgVoodoo
-- [ ] Script that packs the models, textures, icons and lighting files
-- [ ] Installer and uninstaller, tested on a copy of the game
-- [ ] Build scripts that find Visual Studio and the Windows SDK by themselves
-- [ ] GitHub Actions workflow for `main`
-- [ ] Decide whether to publish textures that are upscaled originals, since the publisher holds the rights to them
+To build the setup program locally, run `src\build_patch.bat`, then `installer\build_setup.bat`. It also works without a window: `Gorky17_HD_Setup.exe /quiet /dir "game folder"`, with `/uninstall` to remove the mod.
 
 ---
 

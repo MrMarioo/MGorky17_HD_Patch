@@ -1,5 +1,5 @@
 // The DirectDraw and Direct3D 6 interfaces the game and this patch use, drawn with Direct3D 11. dd_trace.h measured which methods that is.
-// Chosen by the file mod\wlasny_renderer; without it, or when Direct3D 11 does not start, dgVoodoo works as before.
+// The file mod\stary_renderer switches back to dgVoodoo, whose DDraw.dll and D3DImm.dll must then be in the game folder.
 #pragma once
 #include <d3d11_4.h>
 #include <dxgi1_2.h>
@@ -49,7 +49,7 @@ typedef struct D6Surf {
     void **v4, **v1, **vt, **vg;  // IDirectDrawSurface4, IDirectDrawSurface, IDirect3DTexture2, IDirectDrawGammaControl
     struct D6Surf *top, *next, *zbuf;
     LONG ref;  // counted in top: a mip chain or a flip chain lives and dies as one
-    int kind, w, h, bytes, level, levels, alpha, sent;
+    int kind, w, h, bytes, level, levels, alpha, sent, gen;
     DWORD caps, caps2, flags;
     DDPIXELFORMAT pf;
     BYTE* mem;
@@ -86,7 +86,7 @@ typedef struct {
 } D6Copy;
 
 static struct {
-    int on, dead;
+    int on, dead, lost, hard, gen;  // gen: number of cards taken so far; hard: background depth in steps, as the game wrote it
     CRITICAL_SECTION cs;
     ID3D11Device* dev;
     ID3D11DeviceContext* ctx;

@@ -1,7 +1,7 @@
 // node merge_lamps.js [skipped levels...]: writes the lamps of lamp_work/<level>/lamps.json into level_lamps.js, places and options stay.
 const fs = require('fs'), F = __dirname + '/level_lamps.js', skip = process.argv.slice(2);
-const src = fs.readFileSync(F, 'utf8'), from = src.search(/^(const \w+ = \[|add\()/m),
-      to = src.indexOf('// LAMPS=file.json');
+const text = fs.readFileSync(F, 'utf8'), src = text.replace(/\r\n/g, '\n'),
+      from = src.search(/^(const \w+ = \[|add\()/m), to = src.indexOf('// LAMPS=file.json');
 const old = [];
 new Function('add', 'col', src.slice(from, to))((...a) => old.push(a), {});
 const val = v => Array.isArray(v) ? `[ ${v.map(val).join(', ')} ]`
@@ -16,6 +16,6 @@ for (const [name, kind, list, o] of old) {
     taken += use;
     out += `add(${val(name)}, '${kind}', [\n${l.map(x => '    ' + obj(x)).join(',\n')}\n]${o ? `, ${obj(o)}` : ''});\n`;
 }
-fs.writeFileSync(
-    F, src.slice(0, from).replace('// clang-format off\n', '') + out + '// clang-format on\n' + src.slice(to));
+const all = src.slice(0, from).replace('// clang-format off\n', '') + out + '// clang-format on\n' + src.slice(to);
+fs.writeFileSync(F, text.includes('\r\n') ? all.replace(/\n/g, '\r\n') : all);
 console.log(`levels ${old.length}, new lamps on ${taken}`);

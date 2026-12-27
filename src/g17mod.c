@@ -69,27 +69,11 @@ static GetFileAttributesA_t o_GetFileAttributesA;
 static LoadLibraryA_t o_LoadLibraryA;
 static GetProcAddress_t o_GetProcAddress;
 
+// Name of the background on screen, set by h_BgLoad. Light, depth and HD background files are named after it.
 static char g_level[64];
-
-static void note_level(const char* n) {
-    const char* a = n ? strstr(n, "dat\\") : NULL;
-    if (!a)
-        return;
-    a += 4;
-    const char* b = strchr(a, 0x5C);
-    if (!b || b - a <= 0 || b - a >= 63 || (_stricmp(b, "\\sprite.dat") && _stricmp(b, "\\other.dat")))
-        return;
-    if (b - a == 6 && !_strnicmp(a, "common", 6))
-        return;
-    if (b - a > 2 && b[-2] == 0x2E)
-        return;
-    memcpy(g_level, a, b - a);
-    g_level[b - a] = 0;
-}
 
 static HANDLE WINAPI h_CreateFileA(
     LPCSTR n, DWORD acc, DWORD sh, LPSECURITY_ATTRIBUTES sa, DWORD cd, DWORD fl, HANDLE t) {
-    note_level(n);
     const char* p = overlay(n, "CreateFileA");
     HANDLE h = o_CreateFileA(p, acc, sh, sa, cd, fl, t);
     logf("open %s%s", n ? n : "(null)", h == INVALID_HANDLE_VALUE ? " [FAIL]" : "");
@@ -721,11 +705,12 @@ static void __fastcall h_FaceNormals(BYTE* self) {
 
 #include "hdicon.h"
 #include "locks.h"
+#include "text_hd.h"
 typedef void(__fastcall* HdSpr_t)(BYTE*, void*, int, int, int, void*);
 static HdSpr_t o_HdSpr;
 
 static void __fastcall h_HdSpr(BYTE* self, void* edx, int x, int y, int fr, void* src) {
-    HdRec* r = hd_before(self, x, y, fr);
+    HdRec* r = hd_before(self, x, y, fr, (const int*)src);
     o_HdSpr(self, edx, x, y, fr, src);
     if (r)
         hd_after(r);
@@ -804,7 +789,7 @@ static int g_next, g_ex_nf, g_ex_lufa, g_fl_lufa;
 typedef void(__fastcall* RtBg_t)(void*, void*);
 static RtBg_t o_RtBg;
 static char g_rt_level[64];
-static int g_rt_dead;
+static int g_rt_dead, g_rt_again;  // again: load the same level once more, its lamps are already in the game's list
 
 static struct {
     DWORD n, t0;
@@ -1456,10 +1441,15 @@ static void ko_flush(void) {
 static void oga_klatka(void);
 #include "characters.h"
 
+#include "scenery.h"
+
 static void __fastcall h_RtBg(void* self, void* edx) {
     rh.mode = 0;
     rp.got = 0;
     kf_frame();
+#ifdef PROBE
+    probe_scroll();
+#endif
     o_RtBg(self, edx);
     if (HD_SOFT)
         return;
@@ -1467,7 +1457,8 @@ static void __fastcall h_RtBg(void* self, void* edx) {
     if (g_rt_dead || !g_level[0])
         return;
     int inna = strcmp(g_rt_level, g_level) != 0;
-    if (inna || gd_stale()) {
+    if (inna || g_rt_again || gd_stale()) {
+        g_rt_again = 0;
         strcpy(g_rt_level, g_level);
         char p[MAX_PATH];
         _snprintf(p, MAX_PATH, "%smod\\swiatlo\\%s.g17l", g_dir, g_level);
@@ -1497,6 +1488,8 @@ static void __fastcall h_RtBg(void* self, void* edx) {
             rt_free();
         rp_plansza();
     }
+    if (rt.on)
+        scenery_draw();
     rt.nc = g_nsph;
     memcpy(rt.C, g_sph, sizeof rt.C);
     memcpy(g_sph_last, g_sph, sizeof g_sph_last);
@@ -1864,7 +1857,10 @@ static const ExTyp EX_T[] = {{"effects\\explosion1\\", 21, {1, .58f, .25f}},
 #include "actor_fire.h"
 #include "projectile_fix.h"
 #include "background_fix.h"
+#include "sound_fix.h"
+#include "motion.h"
 #include "cores.h"
+#include "device_reset.h"
 
 static struct {
     void* t;
@@ -2209,6 +2205,8 @@ static void install_patches(void) {
     o_SizeCode = (SizeCode_t)inline_hook(0x409f80, code_sig, sizeof code_sig, (void*)h_SizeCode, "size-code-512");
     projectile_fix();
     background_fix();
+    sound_fix();
+    motion_install();
 }
 
 #include "pack.h"
@@ -2253,6 +2251,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
     pk_install();
     install_locks();
     install_hdicons();
+    install_text();
     install_light();
     rm_install();
     kf_install();

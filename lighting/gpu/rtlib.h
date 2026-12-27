@@ -18,7 +18,10 @@ typedef struct {
     float Lp[RT_MAXL][4], Lc[RT_MAXL][4], Ld[RT_MAXL][4], Lx[RT_MAXL][4], Cs[16][4], Lk[RT_MAXL][4];
     int Pq[4];
     float Oz[4];
+    int Pq2[4];
 } RtCB;
+
+static int rt_hard;  // 1 = light keeps the 640x480 steps of the depth
 
 typedef struct {
     float p[3], c[3], m, r, s, d[3], c0, c1, g, cien;
@@ -38,7 +41,7 @@ static struct {
     float* dep;
     float C[16][4];
     float M[9], T[3], S, za, zb, gz, ot, kd;
-    int orto;
+    int orto, floors;
     float oz[2], mz[2], cienbl, podl;
     float k;  // game world units in one unit of this module
     RtLight L[RT_MAXL];
@@ -766,6 +769,7 @@ static int rt_init(const char* file) {
         rt_log("SWIATLO: uciety plik %s", file);
         return 0;
     }
+    rt.floors = rt.orto && ver >= 9;
     rt.w = w;
     rt.h = h;
     rt.nl = nl;
@@ -915,6 +919,7 @@ static int rt_light(const WORD* buf, int pitch, int sx, int sy) {
     c.Lx[0][2] = rt.gz;
     c.Lx[0][3] = rt.ot;
     c.Lx[1][2] = rt.podl;
+    c.Lx[2][2] = (float)rt.floors;
     for (int l = rt.nl; l < c.dim[2]; l++) {
         RtDyn dy = rt_dyn(l - rt.nl);
         memcpy(c.Lp[l], dy.P, 12);
@@ -930,6 +935,7 @@ static int rt_light(const WORD* buf, int pitch, int sx, int sy) {
     c.Oz[1] = rt.oz[0];
     c.Oz[2] = rt.oz[1];
     c.Oz[3] = rt.cienbl;
+    c.Pq2[0] = rt_hard;
     if (rt.ust && !rt.pre) {
         ID3D11UnorderedAccessView* u4[4] = {NULL, NULL, NULL, rt.ust};
         ID3D11DeviceContext_CSSetShader(rt.ctx, rt.cs3, NULL, 0);

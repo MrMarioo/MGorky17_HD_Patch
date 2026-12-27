@@ -98,7 +98,7 @@ float4 ps(V i) : SV_Target {
 cbuffer Copy : register(b1) {
     float4 from;  // source pixel at the target corner, source pixels per target pixel
     int4 lim;     // first and last source pixel
-    int4 at;      // x, y: corner of the target rectangle; z: target pixels per game pixel
+    int4 at;  // x, y: corner of the target rectangle; z: target pixels per game pixel; w: 1 = depth without smoothing
 };
 
 Texture2D<uint> new16 : register(t0);
@@ -142,8 +142,40 @@ float4 psBlt(float4 p : SV_Position) : SV_Target {
     return rgb(new16.Load(source(p)));
 }
 
+// Neighbours closer than this lie on one surface: the depth of the backgrounds comes in steps of 256.
+static const float DEPTH_STEP = 700;
+
+float depth16(int2 p) {
+    return new16.Load(int3(clamp(p, lim.xy, lim.zw), 0));
+}
+
+// The game keeps one depth per pixel of 640x480. Across an edge the target pixel takes either the near or the far side, never a mix,
+// and the line between them is the half level of the blurred near side, so obstacles get a smooth outline instead of steps.
+// The middle of every game pixel stays on its own side, which keeps thin bars.
 float psDepth(float4 p : SV_Position) : SV_Depth {
-    return new16.Load(source(p)) / 65535.0;
+    if (at.w)
+        return new16.Load(source(p)) / 65535.0;
+    float2 u = from.xy + (p.xy - at.xy) * from.zw - .5, f = frac(u);
+    int2 b = int2(floor(u));
+    float4 c = float4(depth16(b), depth16(b + int2(1, 0)), depth16(b + int2(0, 1)), depth16(b + 1));
+    float4 w = float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y);
+    float lo = min(min(c.x, c.y), min(c.z, c.w)), hi = max(max(c.x, c.y), max(c.z, c.w));
+    if (hi - lo <= DEPTH_STEP)
+        return dot(c, w) / 65535;
+    float mid = (lo + hi) / 2;
+    static const float K[5] = {1, 4, 6, 4, 1};
+    float4 s = 0;
+    [unroll] for (int y = 0; y < 6; y++)[unroll] for (int x = 0; x < 6; x++) {
+        float n = depth16(b + int2(x - 2, y - 2)) < mid;
+        float2 kx = float2(x < 5 ? K[min(x, 4)] : 0, x > 0 ? K[max(x - 1, 0)] : 0);
+        float2 ky = float2(y < 5 ? K[min(y, 4)] : 0, y > 0 ? K[max(y - 1, 0)] : 0);
+        s += n * float4(kx * ky.x, kx * ky.y);
+    }
+    s /= 256;
+    float4 near = c < mid;
+    s = near ? max(s, .58) : min(s, .42);
+    float4 k = (w + 1e-3) * (dot(s, w) > .5 ? near : 1 - near);
+    return dot(c, k) / dot(k, 1) / 65535;
 }
 
 uint psDeep(float4 p : SV_Position) : SV_Target {
