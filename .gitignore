@@ -15,6 +15,7 @@
 !/*/**/*.bat
 !/tools/package*.json
 !/.github/workflows/*.yml
+!/.github/images/*
 !/installer/package.txt
 !/installer/setup.rc
 !/installer/setup.ico

@@ -1,4 +1,22 @@
-# Gorky 17 HD Patch
+<p align="center">
+  <img src=".github/images/logo.png" alt="Gorky 17 HD" width="560">
+</p>
+
+<h3 align="center">Gorky 17 HD Patch</h3>
+
+<p align="center">
+  <a href="https://github.com/MrMarioo/MGorky17_HD_Patch/actions"><img src="https://img.shields.io/github/actions/workflow/status/MrMarioo/MGorky17_HD_Patch/release.yml?branch=main&label=build" alt="Build"></a>
+  <a href="https://github.com/MrMarioo/MGorky17_HD_Patch/releases/latest"><img src="https://img.shields.io/github/v/release/MrMarioo/MGorky17_HD_Patch?label=version" alt="Version"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-blue" alt="Windows 10 or 11">
+</p>
+
+<p align="center">
+  <a href="https://github.com/MrMarioo/MGorky17_HD_Patch/releases/latest"><b>Download</b></a> ·
+  <a href="#installing">Installing</a> ·
+  <a href="https://github.com/MrMarioo/MGorky17_HD_Patch/issues">Issues</a>
+</p>
+
+## About
 
 A graphics mod for **Gorky 17** (1999, Steam version): new character models, sharper textures and icons, and real-time lighting.
 
@@ -8,6 +26,43 @@ A graphics mod for **Gorky 17** (1999, Steam version): new character models, sha
 - **Backgrounds:** sharper battle backgrounds, as close to the originals as possible
 - **Interface:** sharp text, panels, inventory icons and portraits, window mode and resolution in the options menu
 - **Speed:** smooth 60 fps movement, faster skinning, textures loaded on demand
+
+## Before and after
+
+The same places in the original game and with the mod. Click a picture to enlarge it.
+
+<table>
+  <tr>
+    <th width="50%">Original</th>
+    <th width="50%">Gorky 17 HD</th>
+  </tr>
+  <tr>
+    <td><img src=".github/images/yard_before.jpg" alt="Original: a yard with a lamp over the door"></td>
+    <td><img src=".github/images/yard_after.jpg" alt="Gorky 17 HD: a yard with a lamp over the door"></td>
+  </tr>
+  <tr>
+    <td><img src=".github/images/lamp_before.jpg" alt="Original: a street lamp in the port"></td>
+    <td><img src=".github/images/lamp_after.jpg" alt="Gorky 17 HD: a street lamp in the port"></td>
+  </tr>
+  <tr>
+    <td><img src=".github/images/warehouse_before.jpg" alt="Original: a fight in the warehouse"></td>
+    <td><img src=".github/images/warehouse_after.jpg" alt="Gorky 17 HD: a fight in the warehouse"></td>
+  </tr>
+  <tr>
+    <td><img src=".github/images/street_before.jpg" alt="Original: a city street at night"></td>
+    <td><img src=".github/images/street_after.jpg" alt="Gorky 17 HD: a city street at night"></td>
+  </tr>
+  <tr>
+    <td><img src=".github/images/inventory_before.jpg" alt="Original: the inventory"></td>
+    <td><img src=".github/images/inventory_after.jpg" alt="Gorky 17 HD: the inventory"></td>
+  </tr>
+</table>
+
+New models, shown in neutral light:
+
+<img src=".github/images/monster.jpg" alt="A monster before and after, in three poses">
+
+<img src=".github/images/weapons.jpg" alt="Nineteen weapons before and after">
 
 ## Installing
 
