@@ -1,9 +1,9 @@
-// node package.js: collects the mod files and writes the input of compress.exe in installer\out. GAME = folder with the original game files.
+// node package.js: collects the mod files and writes the input of compress.exe in installer\out. GAME = folder with the original Polish files.
 // node package.js list: writes installer\package.txt, the tracked list with the checksum of out\package.bin
 // node package.js check: out\package.bin has to be the one from package.txt
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..').replace(/\\/g, '/') + '/', OUT = __dirname + '/out/';
-const GAME = (process.env.GAME || 'D:/Steam/steamapps/common/Gorky 17').replace(/\\/g, '/') + '/';
+const GAME = (process.env.GAME || ROOT + 'game_tests/languages/polish').replace(/\\/g, '/') + '/';
 
 // gorky17.exe from Steam, and the same file with the Large Address Aware flag
 const EXE = [ '1fe92a479dbc2cda38214f2e3f4e9952', '8ab7e251d25151f6c99c973523540e24' ];

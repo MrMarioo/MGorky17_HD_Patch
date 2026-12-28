@@ -1,12 +1,11 @@
 @echo off
-rem build_setup.bat [version]: Gorky17_HD_Setup.exe from src\winmm_rys.dll and out\package.bin
+rem build_setup.bat [version]: Gorky17_HD_Setup.exe from the patches in src and out\package.bin
 setlocal
 cd /d %~dp0
 set "VER=%~1"
 if "%VER%"=="" set "VER=local"
 node package.js check || exit /b 1
-if not exist ..\src\winmm_rys.dll echo no src\winmm_rys.dll & exit /b 1
-copy /y ..\src\winmm_rys.dll out\winmm.dll >nul
+node languages.js build || exit /b 1
 call ..\tools\vcvars.bat x86 || exit /b 1
 rc /nologo /fo out\setup.res setup.rc || exit /b 1
 cl /nologo /utf-8 /O2 /MT /W3 /DUNICODE /D_UNICODE /DVERSION="L\"%VER%\"" setup.c out\setup.res /Fo:out\ /Fe:out\stub.exe /link /SUBSYSTEM:WINDOWS /MANIFEST:NO || exit /b 1

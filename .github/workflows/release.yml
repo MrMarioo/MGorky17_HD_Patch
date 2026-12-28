@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $sum = (Get-FileHash installer/out/Gorky17_HD_Setup.exe -Algorithm SHA256).Hash.ToLower()
-          $notes = "Download Gorky17_HD_Setup.exe and run it. You need the Steam version of Gorky 17 with the game language set to Polish.`n`nThe program is not signed, so Windows may warn you: choose More info, then Run anyway.`n`nGorky17_HD_Models.zip has the new models and textures for modders. You do not need it to play.`n`nSHA-256 of the setup program: ``$sum``"
+          $notes = "Download Gorky17_HD_Setup.exe and run it. You need the Steam version of Gorky 17 with the game language set to English, French, German, Polish or Russian, the setup program detects which one.`n`nThe program is not signed, so Windows may warn you: choose More info, then Run anyway.`n`nGorky17_HD_Models.zip has the new models and textures for modders. You do not need it to play.`n`nSHA-256 of the setup program: ``$sum``"
           gh release create build-$env:VERSION installer/out/Gorky17_HD_Setup.exe installer/out/Gorky17_HD_Models.zip --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Gorky 17 HD $env:VERSION" --notes $notes
           if ($LASTEXITCODE) { throw 'The release was not created.' }
           gh release list --repo $env:GITHUB_REPOSITORY --limit 50 --json tagName --jq '.[].tagName' |

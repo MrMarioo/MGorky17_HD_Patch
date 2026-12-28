@@ -1,7 +1,8 @@
 #!/bin/bash
 # ai.sh [DIR] - 4x upscale of DIR/sheets/*.png into DIR/ai/ (this folder by default)
-cd "$(dirname "$0")/${1:-.}"
-B=../../textures/upscale/bin
+cd "$(dirname "$0")"
+B=$(cd ../../textures/upscale/bin && pwd)
+cd "${1:-.}"
 for f in sheets/*.png; do
   n=$(basename "$f")
   for t in 1 2 3; do

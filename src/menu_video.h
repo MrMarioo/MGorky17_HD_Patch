@@ -161,7 +161,7 @@ static MvSwitch* mv_switch(const char* text, const char* const* options, int n, 
 }
 
 static void __cdecl h_MenuOpen(void) {
-    static const char* const modes[] = {"okno", "okno bez ramek", "pe\xB3ny ekran"};
+    static const char* const modes[] = {GV_T_WINDOW, GV_T_BORDERLESS, GV_T_FULL};
     static const char* const sizes[D6_SMAX] = {"640x480", "1280x960", "1920x1440", "2560x1920"};
     if (mv_menu) {
         mv_clear(mv_menu);
@@ -174,14 +174,14 @@ static void __cdecl h_MenuOpen(void) {
         return;
     mv_menu = (MvMenu*)mv_new(sizeof *mv_menu);
     mv_init(mv_menu, NULL, options);
-    mv_title(mv_menu, NULL, "wideo");
+    mv_title(mv_menu, NULL, GV_T_VIDEO);
     mv_menu->y = 2 * (int)*(int*)0x56DF84;
 
-    mv_add(mv_menu, NULL, mv_switch("tryb", modes, 3, mv_mode(), mv_mode_changed));
-    mv_add(mv_menu, NULL, mv_switch("rozdzielczo\x9C\xE6", sizes, D6_SMAX, d6.want - 1, mv_size_changed));
+    mv_add(mv_menu, NULL, mv_switch(GV_T_MODE, modes, 3, mv_mode(), mv_mode_changed));
+    mv_add(mv_menu, NULL, mv_switch(GV_T_SIZE, sizes, D6_SMAX, d6.want - 1, mv_size_changed));
     mv_add(mv_menu, NULL, mv_link(mv_game_text(0x132), options));
 
-    mv_add(options, NULL, mv_link("wideo", mv_menu));
+    mv_add(options, NULL, mv_link(GV_T_VIDEO, mv_menu));
     void* added = options->first[options->count - 1];
     memmove(options->first + 2, options->first + 1, (options->count - 2) * sizeof *options->first);
     options->first[1] = added;
@@ -191,13 +191,13 @@ static void __cdecl h_MenuOpen(void) {
 // The game opens DirectDraw before that window, so a start that falls back to dgVoodoo stays in full screen.
 static void mv_keep_window(void) {
     static int done;
-    static const BYTE store[8] = {0xC6, 0x84, 0x24, 0x90, 0, 0, 0, 1};
-    BYTE mode[128], *p = (BYTE*)0x4016AC;
+    static const BYTE store[8] = {0xC6, 0x84, 0x24, GV_MODE + 16, 0, 0, 0, 1};
+    BYTE mode[GV_MODE], *p = (BYTE*)0x4016AC;
     DWORD n = sizeof mode, old;
     if (done++)
         return;
     if (RegGetValueA(HKEY_CURRENT_USER, (char*)0x51C7C4, "rmode", RRF_RT_REG_BINARY, NULL, mode, &n) ||
-        n != sizeof mode || !mode[0] || mode[0x6C] || memcmp(p, store, sizeof store))
+        n != sizeof mode || !mode[0] || mode[GV_MODE - 20] || memcmp(p, store, sizeof store))
         return;
     VirtualProtect(p, sizeof store, PAGE_EXECUTE_READWRITE, &old);
     p[7] = 0;

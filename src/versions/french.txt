@@ -1,0 +1,26 @@
+# French Steam version. The display mode structure is 4 bytes longer than in the Polish one.
+define GV_NAME "french"
+define GV_PACK 155088128
+define GV_MODE 132
+define GV_T_VIDEO "vid\xE9o"
+define GV_T_MODE "mode"
+define GV_T_WINDOW "fen\xEAtre"
+define GV_T_BORDERLESS "sans bordure"
+define GV_T_FULL "plein \xE9" "cran"
+define GV_T_SIZE "r\xE9solution"
+# the byte that stores full screen, in the driver window
+4016AC 4016BE
+# operand of push 1E000, the size of the vertex buffer
+4068EE 406980
+# return address of the lock before the background is drawn, the developers added a check behind it
+420786 420837
+# drawing of the background
+430720 430830
+# end of the code
+5072A2 5072A2
+# zoomed background, part of the object at 54C100
+54C058 54C148
+# clip rectangle
+54C084 54C174
+54C088 54C178
+54C08C 54C17C

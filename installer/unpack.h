@@ -149,7 +149,7 @@ static void un_finish(void) {
 }
 
 // Gives the next piece of the stream, at most n bytes long. NULL: the package is damaged or has ended.
-static const BYTE* un_next(DWORD n, DWORD* got) {
+static BYTE* un_next(DWORD n, DWORD* got) {
     UnSlot* s = &un.slot[un.cur % UN_SLOTS];
     if (un.held && un.pos == s->size) {
         un.held = FALSE;

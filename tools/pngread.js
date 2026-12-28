@@ -44,7 +44,11 @@ function readPng(file) {
     for (let i = 0; i < w * h; i++)
         for (let k = 0; k < 3; k++)
             rgb[i * 3 + k] = o[i * ch + (ch < 3 ? 0 : k)];
-    return {w, h, px : rgb};
+    const alpha = Buffer.alloc(w * h, 255);
+    if (ch === 4)
+        for (let i = 0; i < w * h; i++)
+            alpha[i] = o[i * 4 + 3];
+    return {w, h, px : rgb, alpha};
 }
 
 module.exports = {readPng};

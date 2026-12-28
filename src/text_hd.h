@@ -131,13 +131,13 @@ static void __fastcall h_TxPlain(int* cv, void* edx, int x, int y, const BYTE* g
         hd_after(r);
 }
 
-// Bigger textures of the menu letters, mod\litery_hd\*.3df, given to the game instead of those in its pack.
+// Bigger textures of the menu letters and of a different menu background, mod\litery_hd\*.3df, given to the game instead of those in its pack.
 static struct {
     char name[32];
     BYTE* data;
     DWORD size;
     int used;
-} tx_big[16];
+} tx_big[24];
 
 static int tx_nbig;
 
@@ -163,7 +163,7 @@ static void tx_load(void) {
         }
         if (f)
             fclose(f);
-    } while (tx_nbig < 16 && FindNextFileA(h, &fd));
+    } while (tx_nbig < _countof(tx_big) && FindNextFileA(h, &fd));
     FindClose(h);
     logf("NAPISY: tekstur liter menu %d", tx_nbig);
 }

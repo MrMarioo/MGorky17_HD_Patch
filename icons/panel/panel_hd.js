@@ -1,4 +1,6 @@
 // node panel_hd.js sheets | build [NAME...] - sharp 3x versions (.hdi) of the interface sprites; between the two steps run ai.sh
+// A language version: PACK = its sprite.dat, DIR = the working folder, ONLY = the sprite with the text
+
 'use strict';
 const fs = require('fs'), path = require('path');
 const SL = require('../../tools/spr_lib.js'), {readPng} = require('../../tools/pngread.js');
@@ -17,14 +19,14 @@ function raw(b, k) {
 }
 
 function pack() {
-    const fd = fs.openSync(`${GAME}/mod/dat/common/sprite.dat`, 'r'), h = Buffer.alloc(4), out = [];
+    const fd = fs.openSync(process.env.PACK || `${GAME}/mod/dat/common/sprite.dat`, 'r'), h = Buffer.alloc(4), out = [];
     fs.readSync(fd, h, 0, 4, 0);
     const n = h.readUInt32LE(0), t = Buffer.alloc(n * 128);
     fs.readSync(fd, t, 0, t.length, 32);
     for (let i = 0; i < n; i++) {
         const r = t.subarray(i * 128, i * 128 + 128),
               m = /^([^\\/]+)\.spr$/i.exec(r.toString('latin1', 16).replace(/\0.*$/s, ''));
-        if (!m || SKIP.test(m[1]))
+        if (!m || SKIP.test(m[1]) || (process.env.ONLY && process.env.ONLY !== m[1].toLowerCase()))
             continue;
         const b = Buffer.alloc(r.readUInt32LE(4));
         fs.readSync(fd, b, 0, b.length, r.readUInt32LE(0));
@@ -164,8 +166,8 @@ function outline(f) {
 }
 
 function main() {
-    process.chdir(__dirname);
     const list = pack(), sheets = layout(list);
+    process.chdir(process.env.DIR || __dirname);
     for (const d of ['sheets', 'ai', 'hdi', 'out'])
         fs.mkdirSync(d, {recursive : true});
     if (process.argv[2] === 'sheets')

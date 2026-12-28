@@ -1,14 +1,18 @@
 // node letters_hd.js sheet | build - 1024x1024 versions of the menu letters (3d_*.3df, 256x256); between the two steps run ../panel/ai.sh
+// The letters of a language version: PACK = its other.dat, PAGE = 4_fr and so on, DIR = the working folder
 'use strict';
-const fs = require('fs');
+const fs = require('fs'), path = require('path');
 const SL = require('../../tools/spr_lib.js'), {readPng} = require('../../tools/pngread.js'),
       {sharp, PAD} = require('../panel/panel_hd.js');
 const src = fs.readFileSync(__dirname + '/../../tools/g17tex.js', 'utf8');
 const T = new Function('require', src.slice(0, src.indexOf('// ---------- commands')).replace('\'use strict\';', '') +
                                       ';return {decode3df,encodeP8,parse3df};')(require);
-const DAT = 'D:/Steam/steamapps/common/Gorky 17/dat/common/other.dat', K = 4, COLS = 4, CELL = 256 + 2 * PAD;
-const NAME = /^gfx_3d\\textures\\(3d_(?:hp_1|hp_1g|menug?_1|menug?_1_1|menug?_2_pl|msg_1|msg_2_pl))\.3df$/i;
-process.chdir(__dirname);
+const DAT = path.resolve(process.env.PACK || __dirname + '/../../game_tests/languages/polish/dat/common/other.dat'),
+      K = 4, COLS = 4, CELL = 256 + 2 * PAD;
+const PAGES = process.env.PAGE ? `menug?_${process.env.PAGE}|msg_${process.env.PAGE}`
+                               : 'hp_1|hp_1g|menug?_1|menug?_1_1|menug?_2_pl|msg_1|msg_2_pl';
+const NAME = new RegExp(`^gfx_3d\\\\textures\\\\(3d_(?:${PAGES}))\\.3df$`, 'i');
+process.chdir(process.env.DIR || __dirname);
 
 function load() {
     const fd = fs.openSync(DAT, 'r'), h = Buffer.alloc(4), out = [];

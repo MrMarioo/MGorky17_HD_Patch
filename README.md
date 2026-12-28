@@ -66,7 +66,7 @@ New models, shown in neutral light:
 
 ## Installing
 
-You need the Steam version of Gorky 17 with the game language set to Polish (other languages have different files and are not supported yet), Windows 10 or 11, and about 3.5 GB of free space.
+You need the Steam version of Gorky 17 with the game language set to **English**, **French**, **German**, **Polish** or **Russian**, Windows 10 or 11, and about 3.5 GB of free space. The setup program detects the language version by itself. Spanish has different game files and is not supported yet.
 
 1. Download `Gorky17_HD_Setup.exe` from [Releases](../../releases/latest).
 2. Run it and click **Install**. It finds the game in Steam by itself.
@@ -74,7 +74,7 @@ You need the Steam version of Gorky 17 with the game language set to Polish (oth
 
 The program is not signed, so Windows may warn you about an unknown publisher: choose **More info**, then **Run anyway**. Each release lists the SHA-256 checksum of the file.
 
-Run the setup program again after using "Verify integrity of game files" in Steam, because that restores the original `gorky17.exe`.
+Run the setup program again after changing the game language or using "Verify integrity of game files" in Steam, because both replace `gorky17.exe`.
 
 The new models are also available separately for modders, as `Gorky17_HD_Models.zip`. You do not need it to play.
 
@@ -106,7 +106,7 @@ You need Windows and Visual Studio 2022 with C++ (x86) and a Windows SDK. The sc
 src\build_patch.bat
 ```
 
-This creates `src\winmm_rys.dll`. To try it:
+This creates `src\winmm_rys.dll` for the Polish version, and `src\winmm_english.dll`, `src\winmm_french.dll`, `src\winmm_german.dll` and `src\winmm_russian.dll` for the others. Most language versions of `gorky17.exe` have their own addresses: the source has the Polish ones, and `tools/translate_addresses.js` replaces them using the lists in `src/versions/`. The Russian exe is the same as the Polish one, only the text of the patch is different. To try it:
 
 1. Copy the patch to the game folder as `winmm.dll`, next to `gorky17.exe`.
 2. To undo it, delete `winmm.dll`.
@@ -131,7 +131,7 @@ After changing models, textures, icons or lighting:
 
 1. Run `installer\build_package.bat` on the computer that has these files.
 2. Create a **pre-release** with the tag `data-` plus the first 8 characters of `installer/package.txt`, and add `package.bin` and `Gorky17_HD_Models.zip` from `installer\out` to it.
-3. Commit the new `installer/package.txt`.
+3. Commit the new `installer/package.txt`, `installer/versions.txt` (the checksums for each language version) and `installer/extras` (the files with text or pictures of that language).
 
 To build the setup program locally, run `src\build_patch.bat`, then `installer\build_setup.bat`. It also works without a window: `Gorky17_HD_Setup.exe /quiet /dir "game folder"`, with `/uninstall` to remove the mod.
 

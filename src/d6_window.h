@@ -168,10 +168,12 @@ static int d6_file(const char* name) {
 // Without dgVoodoo the DirectDraw of Windows would get a game it cannot draw, so the player is told what is wrong instead.
 static void d6_give_up(void) {
     logf("WLASNY: Direct3D 11 nie ruszyl, a w folderze gry nie ma dgVoodoo, koniec");
-    MessageBoxW(NULL,
+    vg_message(
         L"Nie uda\x0142o si\x0119 uruchomi\x0107 Direct3D 11.\n\nZaktualizuj sterownik karty graficznej i uruchom "
         L"gr\x0119 ponownie. Szczeg\x00F3\x0142y s\x0105 w pliku g17mod.log w folderze gry.",
-        L"Gorky 17 HD", MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
+        L"Direct3D 11 could not start.\n\nUpdate the driver of your graphics card and start the game again. "
+        L"The file g17mod.log in the game folder has the details.",
+        MB_ICONERROR);
     ExitProcess(1);
 }
 

@@ -17,6 +17,9 @@
 !/.github/workflows/*.yml
 !/.github/images/*
 !/installer/package.txt
+!/installer/versions.txt
+!/src/versions/*.txt
+!/installer/extras/*.bin
 !/installer/setup.rc
 !/installer/setup.ico
 !/installer/setup.manifest
@@ -31,6 +34,7 @@
 /game_tests/
 /installer/game/
 /installer/out/
+/src/rys_obj/
 /textures/*/
 /lighting/gpu/lamp_work/
 

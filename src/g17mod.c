@@ -14,6 +14,7 @@
 
 static FARPROC winmm_procs[256];
 #include "winmm_exports.h"
+#include "game_version.h"
 
 static char g_dir[MAX_PATH];  // game folder, with trailing backslash
 static size_t g_dirlen;
@@ -88,6 +89,12 @@ static HFILE WINAPI h_OpenFile(LPCSTR n, LPOFSTRUCT of, UINT st) {
 
 static DWORD WINAPI h_GetFileAttributesA(LPCSTR n) {
     return o_GetFileAttributesA(overlay(n, "GetFileAttributesA"));
+}
+
+// The game makes dat\Common\sprite.kdt writable before it opens the file. When that fails it copies sprite.dat over it, which ends the game
+// after a change of the display mode, as the file is still in use. The Russian version has only the sprite.kdt of the mod.
+static BOOL WINAPI h_SetFileAttributesA(LPCSTR n, DWORD a) {
+    return SetFileAttributesA(overlay(n, "SetFileAttributesA"), a);
 }
 
 static HMODULE WINAPI h_LoadLibraryA(LPCSTR n) {
@@ -703,6 +710,7 @@ static void __fastcall h_FaceNormals(BYTE* self) {
     h_NormNeg(self);
 }
 
+#include "version_guard.h"
 #include "hdicon.h"
 #include "locks.h"
 #include "text_hd.h"
@@ -2233,15 +2241,18 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
     _snprintf(logp, MAX_PATH, "%sg17mod.log", g_dir);
     g_log = fopen(logp, "w");
     logf("g17mod loaded, game dir %s, system winmm %p", g_dir, real);
-    cores_install();
 
     HMODULE exe = GetModuleHandleA(NULL);
+    if (!vg_same_game(exe))
+        return TRUE;
+    cores_install();
 #ifdef PROBE
     probe_exit(exe);
 #endif
     iat_hook(exe, "KERNEL32.dll", "CreateFileA", (void*)h_CreateFileA, (void**)&o_CreateFileA);
     iat_hook(exe, "KERNEL32.dll", "OpenFile", (void*)h_OpenFile, NULL);
     iat_hook(exe, "KERNEL32.dll", "GetFileAttributesA", (void*)h_GetFileAttributesA, (void**)&o_GetFileAttributesA);
+    iat_hook(exe, "KERNEL32.dll", "SetFileAttributesA", (void*)h_SetFileAttributesA, NULL);
     iat_hook(exe, "KERNEL32.dll", "LoadLibraryA", (void*)h_LoadLibraryA, (void**)&o_LoadLibraryA);
     iat_hook(exe, "KERNEL32.dll", "GetProcAddress", (void*)h_GetProcAddress, (void**)&o_GetProcAddress);
     iat_hook(exe, "DDRAW.dll", "DirectDrawCreate", (void*)h_DirectDrawCreate, (void**)&o_DirectDrawCreate);

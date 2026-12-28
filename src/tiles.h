@@ -50,17 +50,19 @@ static WORD kf_map[KF_SIDE + 2][KF_SIDE + 2];
 static KfV kf_v[KF_BUF];
 
 // The game's colour settings (0x4188A0) and the calmer colours used for the outline.
+#define KF_RGB(r, g, b) ((r) << 16 | (g) << 8 | (b))
+
 static const struct {
     DWORD at, c;
     int shaded;
 } KF_C[] = {
-    {0x5BB9A4, 0x60965C, 0},  // cftPlayerWalkRange
-    {0x5BB9BC, 0x60965C, 0},  // cftEnemyWalkRange
-    {0x5BB974, 0xBE5444, 1},  // cftAttackRange, alpha = chance to hit
-    {0x5BB95C, 0xC4B04C, 0},  // cftEffectRange
-    {0x5BB944, 0xA8A8A0, 0},  // cftTileCross
-    {0x5BB92C, 0xAAA058, 0},  // cftTilePGCross
-    {0x5BB914, 0x6078BE, 0},  // cftFighterArea
+    {0x5BB9A4, KF_RGB(0x60, 0x96, 0x5C), 0},  // cftPlayerWalkRange
+    {0x5BB9BC, KF_RGB(0x60, 0x96, 0x5C), 0},  // cftEnemyWalkRange
+    {0x5BB974, KF_RGB(0xBE, 0x54, 0x44), 1},  // cftAttackRange, alpha = chance to hit
+    {0x5BB95C, KF_RGB(0xC4, 0xB0, 0x4C), 0},  // cftEffectRange
+    {0x5BB944, KF_RGB(0xA8, 0xA8, 0xA0), 0},  // cftTileCross
+    {0x5BB92C, KF_RGB(0xAA, 0xA0, 0x58), 0},  // cftTilePGCross
+    {0x5BB914, KF_RGB(0x60, 0x78, 0xBE), 0},  // cftFighterArea
 };
 
 static int kf_byte(float v) {

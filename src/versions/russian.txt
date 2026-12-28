@@ -1,0 +1,13 @@
+# Russian Steam version. The exe is the Polish one, only the archives and the text are different, so the addresses are the same.
+define GV_NAME "russian"
+define GV_PACK 155121312
+define GV_T_VIDEO "\xE2\xE8\xE4\xE5\xEE"
+define GV_T_MODE "\xF0\xE5\xE6\xE8\xEC"
+define GV_T_WINDOW "\xEE\xEA\xED\xEE"
+define GV_T_BORDERLESS "\xE1\xE5\xE7 \xF0\xE0\xEC\xEA\xE8"
+define GV_T_FULL "\xEF\xEE\xEB\xED\xFB\xE9 \xFD\xEA\xF0\xE0\xED"
+define GV_T_SIZE "\xF0\xE0\xE7\xF0\xE5\xF8\xE5\xED\xE8\xE5"
+# end of the code
+5072A2 5072A2
+# zoomed background
+54C058 54C058

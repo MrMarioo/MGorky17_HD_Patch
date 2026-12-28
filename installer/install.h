@@ -179,17 +179,138 @@ static int fields(char* line, char* f[], int max) {
     return n;
 }
 
+// versions.txt from languages.js: "exe name md5 md5-with-the-flag" of gorky17.exe, then "build target md5-of-the-original md5-of-the-result".
+// The steps after a build are for archives of the player that differ from the Polish ones, which the package describes:
+// "move at shift", "add at size", "put at value", see recipe in languages.js.
+// Two versions can have the same exe. The later one has the md5 of its dat/common/other.dat at the end of the exe line.
+// A build line can end with the original to use when the version has no file of the name in the package.
+typedef struct {
+    char kind;
+    DWORD at, value;
+} Step;
+
+typedef struct {
+    char *target, *from, *to, *original;
+    int step, steps;
+} Build;
+
+static struct {
+    char *name, *exe_old, *exe_new;
+    int builds, steps;
+    Build build[8];
+    Step step[400];
+} in_version;
+
+static const void* resource(const wchar_t* name, DWORD* n) {
+    HRSRC r = FindResourceW(NULL, name, RT_RCDATA);
+    *n = r ? SizeofResource(NULL, r) : 0;
+    return r ? LockResource(LoadResource(NULL, r)) : NULL;
+}
+
+static const void* version_resource(const wchar_t* kind, DWORD* n) {
+    wchar_t name[40];
+    swprintf_s(name, _countof(name), L"%s_%hs", kind, in_version.name);
+    return resource(name, n);
+}
+
+static const wchar_t* version_name(const char* name) {
+    static const struct {
+        const char* name;
+        const wchar_t *pl, *en;
+    } all[] = {{"polish", L"polska", L"Polish"}, {"english", L"angielska", L"English"},
+        {"french", L"francuska", L"French"}, {"german", L"niemiecka", L"German"}, {"russian", L"rosyjska", L"Russian"},
+        {"spanish", L"hiszpańska", L"Spanish"}};
+
+    for (int i = 0; i < _countof(all); i++)
+        if (!strcmp(name, all[i].name))
+            return TR(all[i].pl, all[i].en);
+    return L"?";
+}
+
+static BOOL has_file(const char* rel, const char* md5) {
+    DWORD n;
+    BYTE* b = load(in_path(rel), &n);
+    BOOL ok = b && same_md5(b, n, md5);
+    free(b);
+    return ok;
+}
+
+static const char* original(const Build* b, const char* usual) {
+    return b->original ? b->original : usual;
+}
+
+static BOOL find_version(void) {
+    static char text[32768];
+    DWORD n;
+    BYTE m[16];
+    char md5[33] = "", *at = text, *l, *f[5];
+    wchar_t known[200] = L"";
+    BOOL found = FALSE;
+    const void* list = resource(L"VERSIONS", &n);
+    memset(&in_version, 0, sizeof in_version);
+    if (!list || n >= sizeof text)
+        return FALSE;
+    memcpy(text, list, n);
+    text[n] = 0;
+    BYTE* exe = load(in_file(L"gorky17.exe"), &n);
+    if (exe && pk_md5(exe, n, m))
+        hex(m, md5);
+    free(exe);
+    while ((l = next_line(&at)) != NULL) {
+        int k = fields(l, f, 5);
+        if (k == 3 && found && in_version.builds && in_version.steps < _countof(in_version.step)) {
+            Step s = {*f[0], strtoul(f[1], NULL, 10), (DWORD)strtol(f[2], NULL, 10)};
+            in_version.step[in_version.steps++] = s;
+            in_version.build[in_version.builds - 1].steps++;
+        }
+        if (k < 4)
+            continue;
+        if (!strcmp(f[0], "exe")) {
+            if (*known)
+                wcscat_s(known, _countof(known), L", ");
+            wcscat_s(known, _countof(known), version_name(f[1]));
+            found = (!strcmp(md5, f[2]) || !strcmp(md5, f[3])) && (k < 5 || has_file("dat/common/other.dat", f[4]));
+            if (found) {
+                in_version.builds = in_version.steps = 0;
+                in_version.name = f[1];
+                in_version.exe_old = f[2];
+                in_version.exe_new = f[3];
+            }
+        } else if (found && in_version.builds < _countof(in_version.build)) {
+            Build b = {f[1], f[2], f[3], k > 4 ? f[4] : NULL, in_version.steps};
+            in_version.build[in_version.builds++] = b;
+        }
+    }
+    return in_version.name ||
+           fail(
+               TR(L"Nie znam tej wersji pliku gorky17.exe. Mod działa z wersjami językowymi ze Steam: %s.\nWe właściwościach gry w Steam ustaw jedną z nich i użyj „Sprawdź spójność plików gry”.",
+                   L"This gorky17.exe is not known. The mod works with these language versions from Steam: %s.\nChoose one of them in the properties of the game in Steam and use \"Verify integrity of game files\"."),
+               known);
+}
+
+static const Build* find_build(const char* target) {
+    static const Build none = {"", "", ""};
+    for (int i = 0; i < in_version.builds; i++)
+        if (!strcmp(target, in_version.build[i].target))
+            return &in_version.build[i];
+    return &none;
+}
+
 typedef struct {
     HANDLE f;
     BCRYPT_ALG_HANDLE alg;
     BCRYPT_HASH_HANDLE md5;
     wchar_t path[MAX_PATH * 2], temp[MAX_PATH * 2];
+    const Build* build;
+    unsigned long long size;
     BOOL ok;
 } Out;
 
 static unsigned long long in_done, in_total;
 
-static void out_open(Out* o, const wchar_t* path) {
+static void out_open(Out* o, const wchar_t* path, const Build* build) {
+    o->build = build;
+    o->size = 0;
     wcscpy_s(o->path, _countof(o->path), path);
     swprintf_s(o->temp, _countof(o->temp), L"%s.new", path);
     wchar_t dir[MAX_PATH * 2];
@@ -202,8 +323,15 @@ static void out_open(Out* o, const wchar_t* path) {
     BCryptCreateHash(o->alg, &o->md5, NULL, 0, NULL, 0, 0);
 }
 
-static void out_write(Out* o, const BYTE* b, DWORD n) {
+static void out_write(Out* o, BYTE* b, DWORD n) {
     DWORD done = 0;
+    for (int i = 0; o->build && i < o->build->steps; i++) {
+        const Step* s = &in_version.step[o->build->step + i];
+        for (int k = 0; s->kind == 'p' && k < 4; k++)
+            if (s->at + k >= o->size && s->at + k < o->size + n)
+                b[s->at + k - o->size] = (BYTE)(s->value >> k * 8);
+    }
+    o->size += n;
     o->ok = o->ok && WriteFile(o->f, b, n, &done, NULL) && done == n && !BCryptHashData(o->md5, (PUCHAR)b, n, 0);
     in_done += n;
     in_progress = (LONG)(in_done * 1000 / in_total);
@@ -232,7 +360,7 @@ static BOOL out_close(Out* o, const char* want) {
 static BOOL from_package(Out* o, DWORD n) {
     while (n && o->ok) {
         DWORD got;
-        const BYTE* b = un_next(n, &got);
+        BYTE* b = un_next(n, &got);
         if (!b)
             return fail(TR(L"Instalator jest uszkodzony. Pobierz go jeszcze raz.",
                 L"The installer is damaged. Download it again."));
@@ -242,26 +370,30 @@ static BOOL from_package(Out* o, DWORD n) {
     return TRUE;
 }
 
+static void from_player(Out* o, BYTE* old, DWORD all, DWORD at, DWORD n) {
+    if (old && at <= all && n <= all - at)
+        out_write(o, old + at, n);
+}
+
+static DWORD moved(const Build* b, DWORD at) {
+    DWORD shift = 0;
+    for (int i = 0; i < b->steps; i++) {
+        const Step* s = &in_version.step[b->step + i];
+        if (s->kind == 'm' && s->at <= at)
+            shift = s->value;
+    }
+    return shift;
+}
+
 // Everything that can go wrong is checked here, before the first file is written.
-static BOOL check(char* index, char* exe_old, char* exe_new) {
+static BOOL check(char* index) {
     char *copy = _strdup(index), *at = copy, *l, *f[8];
     unsigned long long need = 0;
-    DWORD n;
-    BOOL ok = TRUE;
+    BOOL ok = find_version();
     in_total = 1;
     while (ok && (l = next_line(&at)) != NULL) {
         int k = fields(l, f, 8);
-        if (!strcmp(f[0], "exe") && k > 2) {
-            strcpy_s(exe_old, 33, f[1]);
-            strcpy_s(exe_new, 33, f[2]);
-            BYTE* b = load(in_file(L"gorky17.exe"), &n);
-            ok = b && (same_md5(b, n, exe_old) || same_md5(b, n, exe_new));
-            free(b);
-            if (!ok)
-                fail(TR(
-                    L"To inna wersja gry. Mod działa tylko z polską wersją ze Steam.\nW Steam ustaw we właściwościach gry język polski i użyj „Sprawdź spójność plików gry”.",
-                    L"This is a different version of the game. The mod works only with the Polish Steam version.\nIn Steam, set the game language to Polish and use \"Verify integrity of game files\"."));
-        } else if ((!strcmp(f[0], "file") || !strcmp(f[0], "build")) && k > 3) {
+        if ((!strcmp(f[0], "file") || !strcmp(f[0], "build")) && k > 3) {
             WIN32_FILE_ATTRIBUTE_DATA a;
             unsigned long long size = strtoul(f[1], NULL, 10);
             in_total += size;
@@ -269,13 +401,13 @@ static BOOL check(char* index, char* exe_old, char* exe_new) {
             if (GetFileAttributesExW(in_path(f[3]), GetFileExInfoStandard, &a))
                 need -= min(size, a.nFileSizeLow);
             if (*f[0] == 'b') {
-                BYTE* b = load(in_path(f[6]), &n);
-                ok = b && same_md5(b, n, f[5]);
-                free(b);
+                const Build* build = find_build(f[3]);
+                f[6] = (char*)original(build, f[6]);
+                ok = has_file(f[6], build->from);
                 if (!ok)
                     fail(
-                        TR(L"Plik gry jest zmieniony albo go nie ma:\n%s\nMod działa tylko z polską wersją ze Steam. Ustaw tam we właściwościach gry język polski i użyj „Sprawdź spójność plików gry”.",
-                            L"A game file is changed or missing:\n%s\nThe mod works only with the Polish Steam version. Set the game language to Polish there and use \"Verify integrity of game files\"."),
+                        TR(L"Plik gry jest zmieniony albo go nie ma:\n%s\nWe właściwościach gry w Steam użyj „Sprawdź spójność plików gry”.",
+                            L"A game file is changed or missing:\n%s\nUse \"Verify integrity of game files\" in the properties of the game in Steam."),
                         in_path(f[6]));
             }
         }
@@ -299,14 +431,15 @@ static BOOL write_files(char* index) {
             continue;
         Out o;
         char want[33];
-        strcpy_s(want, sizeof want, f[2]);
-        out_open(&o, in_path(f[3]));
+        const Build* build = whole ? NULL : find_build(f[3]);
+        strcpy_s(want, sizeof want, whole ? f[2] : build->to);
+        out_open(&o, in_path(f[3]), build);
         BOOL read = TRUE;
         if (whole)
             read = from_package(&o, strtoul(f[1], NULL, 10));
         else {
             DWORD n;
-            BYTE* old = load(in_path(f[6]), &n);
+            BYTE* old = load(in_path(original(build, f[6])), &n);
             for (int parts = atoi(f[7]); parts > 0 && read; parts--) {
                 char* p[3];
                 if (fields(next_line(&at), p, 3) < 3)
@@ -314,8 +447,13 @@ static BOOL write_files(char* index) {
                 DWORD off = strtoul(p[1], NULL, 10), size = strtoul(p[2], NULL, 10);
                 if (*p[0] == 'n')
                     read = from_package(&o, size);
-                else if (old && off <= n && size <= n - off)
-                    out_write(&o, old + off, size);
+                else
+                    from_player(&o, old, n, off + moved(build, off), size);
+            }
+            for (int i = 0; i < build->steps && read; i++) {
+                const Step* s = &in_version.step[build->step + i];
+                if (s->kind == 'a')
+                    from_player(&o, old, n, s->at, s->value);
             }
             free(old);
         }
@@ -334,9 +472,8 @@ static BOOL write_files(char* index) {
 
 // The patch itself is a resource of the exe, so it can be newer than the package.
 static BOOL write_patch(void) {
-    HRSRC r = FindResourceW(NULL, L"WINMM", RT_RCDATA);
-    DWORD n = SizeofResource(NULL, r), old;
-    const void* dll = LockResource(LoadResource(NULL, r));
+    DWORD n, old;
+    const void* dll = version_resource(L"WINMM", &n);
     wchar_t *p = in_file(L"winmm.dll"), *keep = in_file(L"winmm.dll" IN_BACKUP);
     BYTE* b = load(p, &old);
     BOOL ours = FALSE;
@@ -346,6 +483,49 @@ static BOOL write_patch(void) {
         CopyFileW(p, keep, TRUE);
     free(b);
     return (dll && save(p, dll, n)) || fail(TR(L"Nie można zapisać pliku:\n%s", L"Cannot write the file:\n%s"), p);
+}
+
+// The files with text in the language of the game, a package in the exe itself: the picture of the save slot instead of the
+// Polish one, letters, and a menu background of its own. The Polish version has none.
+static char* extra_index(const PkChunk** chunk, DWORD* chunks, const BYTE** packed) {
+    DWORD n;
+    const BYTE* b = version_resource(L"EXTRA", &n);
+    if (!b)
+        return calloc(1, 1);
+    const PkFooter* e = (const PkFooter*)(b + n - sizeof *e);
+    const BYTE* tail = (const BYTE*)e - e->index - e->chunks * sizeof(PkChunk);
+    char* index = calloc(1, e->index + 1);
+    if (index)
+        memcpy(index, tail, e->index);
+    *chunk = (const PkChunk*)(tail + e->index);
+    *chunks = e->chunks;
+    *packed = b;
+    return index;
+}
+
+static BOOL write_extra(void) {
+    const PkChunk* c = NULL;
+    const BYTE* packed = NULL;
+    DWORD chunks = 0, size = 0, pos = 0;
+    char *index = extra_index(&c, &chunks, &packed), *at = index, *l, *f[4];
+    for (DWORD i = 0; i < chunks; i++)
+        size += c[i].raw;
+    BYTE *raw = malloc(size + 1), *to = raw;
+    BOOL ok = index && raw;
+    for (DWORD i = 0; i < chunks && ok; i++) {
+        ok = pk_unpack(packed, c[i].packed, to, c[i].raw);
+        packed += c[i].packed;
+        to += c[i].raw;
+    }
+    while (ok && (l = next_line(&at)) != NULL)
+        if (fields(l, f, 4) == 4) {
+            DWORD n = strtoul(f[1], NULL, 10);
+            ok = same_md5(raw + pos, n, f[2]) && save(in_path(f[3]), raw + pos, n);
+            pos += n;
+        }
+    free(raw);
+    free(index);
+    return ok || fail(TR(L"Nie można zapisywać w folderze gry:\n%s", L"Cannot write to the game folder:\n%s"), in_game);
 }
 
 // The copy in the game folder is this exe without the package.
@@ -375,15 +555,22 @@ static BOOL write_remover(void) {
 }
 
 // The list of installed files. Written before the first of them, so a broken installation can be removed as well.
-static BOOL write_list(const char* index, const char* exe_old, const char* exe_new, const char* older) {
-    char *copy = _strdup(index), *at = copy, *l, *f[8];
-    size_t cap = strlen(index) + (older ? strlen(older) : 0) + 200, n = 0;
+static BOOL write_list(const char* index, const char* older) {
+    const PkChunk* chunk;
+    const BYTE* packed;
+    DWORD chunks;
+    char *copy, *at, *l, *f[8], *extra = extra_index(&chunk, &chunks, &packed);
+    size_t cap = strlen(index) + strlen(extra) + (older ? strlen(older) : 0) + 200, n = 0;
     char* o = malloc(cap);
-    n = sprintf_s(o, cap, "exe\t%s\t%s\n", exe_old, exe_new);
-    while ((l = next_line(&at)) != NULL)
-        if (fields(l, f, 8) > 3 && (!strcmp(f[0], "file") || !strcmp(f[0], "build")))
-            n += sprintf_s(o + n, cap - n, "%s\n", f[3]);
-    free(copy);
+    n = sprintf_s(o, cap, "exe\t%s\t%s\n", in_version.exe_old, in_version.exe_new);
+    for (int i = 0; i < 2; i++) {
+        copy = _strdup(i ? extra : index);
+        for (at = copy; (l = next_line(&at)) != NULL;)
+            if (fields(l, f, 8) > 3 && (!strcmp(f[0], "file") || !strcmp(f[0], "build")))
+                n += sprintf_s(o + n, cap - n, "%s\n", f[3]);
+        free(copy);
+    }
+    free(extra);
     copy = older ? _strdup(older) : NULL;
     for (at = copy; (l = next_line(&at)) != NULL;) {
         char key[MAX_PATH + 2];
@@ -410,7 +597,7 @@ static void remove_old(const char* index, char* older) {
 }
 
 static BOOL install(void) {
-    char exe_old[33] = "", exe_new[33] = "";
+    static wchar_t now[120];
     DWORD n;
     if (!is_game(in_game))
         return fail(TR(L"W tym folderze nie ma gorky17.exe.", L"There is no gorky17.exe in this folder."));
@@ -418,12 +605,16 @@ static BOOL install(void) {
         return fail(TR(
             L"Gra jest uruchomiona. Zamknij ją i spróbuj ponownie.", L"The game is running. Close it and try again."));
     say(TR(L"Sprawdzam pliki gry…", L"Checking the game files…"));
-    if (!check(un.index, exe_old, exe_new))
+    if (!check(un.index))
         return FALSE;
     char* older = (char*)load(in_file(IN_LIST), &n);
-    BOOL ok = write_list(un.index, exe_old, exe_new, older);
+    BOOL ok = write_list(un.index, older);
     if (ok) {
-        say(TR(L"Rozpakowuję modele, tekstury i światła…", L"Unpacking models, textures and lighting…"));
+        swprintf_s(now, _countof(now),
+            TR(L"Wersja %s. Rozpakowuję modele, tekstury i światła…",
+                L"%s version. Unpacking models, textures and lighting…"),
+            version_name(in_version.name));
+        say(now);
         in_done = 0;
         char* index = _strdup(un.index);
         ok = un_start() || fail(TR(L"Za mało pamięci.", L"Not enough memory."));
@@ -435,8 +626,8 @@ static BOOL install(void) {
         say(TR(L"Kończę…", L"Finishing…"));
         if (older)
             remove_old(un.index, older);
-        ok = write_list(un.index, exe_old, exe_new, NULL) && write_remover() && write_patch() &&
-             (set_large(exe_old, exe_new, TRUE) ||
+        ok = write_extra() && write_list(un.index, NULL) && write_remover() && write_patch() &&
+             (set_large(in_version.exe_old, in_version.exe_new, TRUE) ||
                  fail(TR(L"Nie można zmienić gorky17.exe.", L"Cannot change gorky17.exe.")));
     }
     free(older);
