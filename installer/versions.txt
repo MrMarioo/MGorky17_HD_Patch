@@ -1,10 +1,10 @@
-package	fb16e4c7d2d8ddd6f8537d65761dd2ba
+package	34b303eef2d040a8897aa46200b4d437
 exe	english	9c98a23fdae072db586b4571a8dd846d	3f6456e086fb51c81b9d9a1d95555ca2
-build	mod/dat/common/other.dat	777d101ef7920a8bb756c9ac90a2999e	5955a98039bf6694209162d62b8f6451
+build	mod/dat/common/other.dat	777d101ef7920a8bb756c9ac90a2999e	6d82f37a5323b831c004f8d601a6de04
 build	mod/dat/common/sprite.dat	98c7535c47a8b9c2c996594614b1527d	c0511bf80a982b250e71766fbb157899
 build	mod/dat/common/sprite.kdt	98c7535c47a8b9c2c996594614b1527d	c0511bf80a982b250e71766fbb157899
 exe	french	28a37dc0b30e676632f9b18855577d20	e221985f761b512e91f0922ce02fe34f
-build	mod/dat/common/other.dat	fb64fc48c53887647d5e9e516bb5812c	25ae4577098dbeacb380c51724f6d18d
+build	mod/dat/common/other.dat	fb64fc48c53887647d5e9e516bb5812c	0a61197e930c75259f2b806e4fcc639a
 add	346784	8704
 move	351040	4448
 add	412960	3040
@@ -27,7 +27,7 @@ put	187940	1166
 build	mod/dat/common/sprite.dat	8f6b08e2b557504bee56657ffc297c6e	7629bd3421e28219deebf1fcc19a62dd
 build	mod/dat/common/sprite.kdt	8f6b08e2b557504bee56657ffc297c6e	7629bd3421e28219deebf1fcc19a62dd
 exe	german	bc29df7e8f540113ede74f29f43c8244	74654f059305384f5a4005bb4dd7eebc
-build	mod/dat/common/other.dat	f01d49a09e537361b17782b4a6e91713	63d318abc35badec099ce0ee98cb89db
+build	mod/dat/common/other.dat	f01d49a09e537361b17782b4a6e91713	b0a134b820c37444a1baf6799222af04
 build	mod/dat/common/sprite.dat	642a28dd19e500e866070dac4086a382	b2a14d468e9177470e691af3f16e3242
 add	4850496	148512
 move	4994528	4480
@@ -39,11 +39,11 @@ move	4994528	4480
 put	20512	5249984
 put	20516	148508
 exe	polish	1fe92a479dbc2cda38214f2e3f4e9952	8ab7e251d25151f6c99c973523540e24
-build	mod/dat/common/other.dat	1dbed9cadd07666ee2afd4e41fd5aba1	a166b1db04cb2bd73bdcd1db118350ee
+build	mod/dat/common/other.dat	1dbed9cadd07666ee2afd4e41fd5aba1	f6c06d70dd0f93bdf028eb85bdacb6b1
 build	mod/dat/common/sprite.dat	0cd3e71f73c002bf8701b50cc5353ad7	61b9e2eeb8d5871ec54a43700c70a4d4
 build	mod/dat/common/sprite.kdt	0cd3e71f73c002bf8701b50cc5353ad7	61b9e2eeb8d5871ec54a43700c70a4d4
 exe	russian	1fe92a479dbc2cda38214f2e3f4e9952	8ab7e251d25151f6c99c973523540e24	a9dd94b797ffebeeec6952fe5ff581a8
-build	mod/dat/common/other.dat	a9dd94b797ffebeeec6952fe5ff581a8	f38457524f24af1d849590046b7a60f6
+build	mod/dat/common/other.dat	a9dd94b797ffebeeec6952fe5ff581a8	c8dc0e86b67d51f9517c4afd4d9c0a65
 add	218912	58240
 move	275072	2080
 add	313600	45440
