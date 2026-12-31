@@ -18,7 +18,7 @@
 
 ## About
 
-A graphics mod for **Gorky 17** (1999, Steam version): new character models, sharper textures and icons, and real-time lighting.
+A graphics mod for **Gorky 17** (1999, Steam and GOG versions): new character models, sharper textures and icons, and real-time lighting.
 
 - **Lighting:** lamps, shadows and character-on-character shadows computed on the GPU (Direct3D 11), on all 44 battles and 23 walking maps
 - **Fire:** shots, explosions and burning characters light up their surroundings
@@ -66,15 +66,15 @@ New models, shown in neutral light:
 
 ## Installing
 
-You need the Steam version of Gorky 17 with the game language set to **English**, **French**, **German**, **Polish** or **Russian**, Windows 10 or 11, and about 3.5 GB of free space. The setup program detects the language version by itself. Spanish has different game files and is not supported yet.
+You need the Steam or GOG version of Gorky 17 with the game language set to **English**, **French**, **German**, **Polish** or **Russian**, Windows 10 or 11, and about 3.5 GB of free space. The setup program detects the language version by itself. Spanish has different game files and is not supported yet.
 
 1. Download `Gorky17_HD_Setup.exe` from [Releases](../../releases/latest).
-2. Run it and click **Install**. It finds the game in Steam by itself.
-3. Start the game from Steam.
+2. Run it and click **Install**. It finds the game from Steam or GOG by itself. If you have both, use **Change…** to choose the folder.
+3. Start the game as usual.
 
 The program is not signed, so Windows may warn you about an unknown publisher: choose **More info**, then **Run anyway**. Each release lists the SHA-256 checksum of the file.
 
-Run the setup program again after changing the game language or using "Verify integrity of game files" in Steam, because both replace `gorky17.exe`.
+Run the setup program again after changing the game language, or after Steam ("Verify integrity of game files") or GOG Galaxy ("Verify / Repair") has restored the game files.
 
 The new models are also available separately for modders, as `Gorky17_HD_Models.zip`. You do not need it to play.
 

@@ -108,7 +108,7 @@ static void done(BOOL ok) {
     status = !ok        ? TR(L"Nie udało się.", L"It did not work.")
              : removing ? TR(L"Mod usunięty. Gra jest taka jak przed instalacją.",
                               L"The mod is removed. The game is as it was before.")
-                        : TR(L"Gotowe. Uruchom grę ze Steam.", L"Done. Start the game from Steam.");
+                        : TR(L"Gotowe. Możesz uruchomić grę.", L"Done. You can start the game now.");
     show_status();
     if (!ok)
         MessageBoxW(wnd, in_error, L"Gorky 17 HD", MB_ICONERROR);

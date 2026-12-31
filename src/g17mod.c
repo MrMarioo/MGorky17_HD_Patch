@@ -97,6 +97,29 @@ static BOOL WINAPI h_SetFileAttributesA(LPCSTR n, DWORD a) {
     return SetFileAttributesA(overlay(n, "SetFileAttributesA"), a);
 }
 
+typedef LSTATUS(WINAPI* RegQueryValueExA_t)(HKEY, LPCSTR, LPDWORD, LPDWORD, LPBYTE, LPDWORD);
+static RegQueryValueExA_t o_RegQueryValueExA;
+
+// "src" is the folder of the films and voices, and of the sprite.dat that repairs a different sprite.kdt. The Steam and the GOG game share this
+// value: with the folder of the other one the game would replace the sprite.kdt of the mod.
+static LSTATUS WINAPI h_RegQueryValueExA(
+    HKEY k, LPCSTR name, LPDWORD reserved, LPDWORD type, LPBYTE data, LPDWORD size) {
+    if (!name || !size || _stricmp(name, "src"))
+        return o_RegQueryValueExA(k, name, reserved, type, data, size);
+    DWORD room = *size;
+    *size = (DWORD)g_dirlen;
+    if (type)
+        *type = REG_SZ;
+    if (!data)
+        return ERROR_SUCCESS;
+    if (room < g_dirlen)
+        return ERROR_MORE_DATA;
+    memcpy(data, g_dir, g_dirlen);
+    data[g_dirlen - 1] = 0;
+    logf("REJESTR: src = %s", (char*)data);
+    return ERROR_SUCCESS;
+}
+
 static HMODULE WINAPI h_LoadLibraryA(LPCSTR n) {
     HMODULE m = o_LoadLibraryA(n);
     logf("LoadLibraryA %s -> %p", n ? n : "(null)", m);
@@ -2254,6 +2277,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
     iat_hook(exe, "KERNEL32.dll", "GetFileAttributesA", (void*)h_GetFileAttributesA, (void**)&o_GetFileAttributesA);
     iat_hook(exe, "KERNEL32.dll", "SetFileAttributesA", (void*)h_SetFileAttributesA, NULL);
     iat_hook(exe, "KERNEL32.dll", "LoadLibraryA", (void*)h_LoadLibraryA, (void**)&o_LoadLibraryA);
+    iat_hook(exe, "ADVAPI32.dll", "RegQueryValueExA", (void*)h_RegQueryValueExA, (void**)&o_RegQueryValueExA);
     iat_hook(exe, "KERNEL32.dll", "GetProcAddress", (void*)h_GetProcAddress, (void**)&o_GetProcAddress);
     iat_hook(exe, "DDRAW.dll", "DirectDrawCreate", (void*)h_DirectDrawCreate, (void**)&o_DirectDrawCreate);
     d6_install(exe);

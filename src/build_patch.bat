@@ -7,7 +7,7 @@ call "%~dp0..\lighting\gpu\gdev_shaders.bat" || exit /b 1
 call "%~dp0d6_shaders.bat" || exit /b 1
 cd /d %~dp0
 call :compile rys || exit /b 1
-for %%v in (versions\*_map.txt) do call :version %%~nv || exit /b 1
+for %%v in (versions\*_map.txt versions\gog_*.txt) do call :version %%~nv || exit /b 1
 exit /b 0
 
 :version
