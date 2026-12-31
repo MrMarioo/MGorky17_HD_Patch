@@ -1,4 +1,5 @@
-// The language versions of the game. Each has its own gorky17.exe and a few different files in dat, the package is the same for all.
+// The versions of the game. Each language on Steam has its own gorky17.exe and a few different files in dat. GOG has one exe for all
+// languages and the same files in dat as Steam. The package is the same for all.
 // node languages.js: writes versions.txt and extras\NAME.bin from out\index.txt and the original files in game_tests\languages\NAME
 // node languages.js build: writes out\versions.rc for build_setup.bat
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
@@ -6,6 +7,7 @@ const {execFileSync} = require('child_process');
 const {readPng} = require('../tools/pngread.js');
 const ROOT = path.join(__dirname, '..').replace(/\\/g, '/') + '/', OUT = __dirname + '/out/';
 const GAMES = ROOT + 'game_tests/languages/', PICTURES = ROOT + 'icons/languages/';
+const GOG = GAMES + 'gorky17_gog.exe';
 const LIST = __dirname + '/versions.txt', EXTRAS = __dirname + '/extras/';
 const md5 = b => crypto.createHash('md5').update(b).digest('hex');
 
@@ -100,14 +102,16 @@ function original(name, file) {
 function versions() {
     const index = fs.readFileSync(OUT + 'index.txt', 'utf8').split('\n').map(l => l.split('\t'));
     const pieces = fs.readFileSync(OUT + 'pieces.txt', 'utf8').split('\n').map(l => l.split('|')[2]);
-    const text = [ 'package\t' + packageSum() ], files = new Map(), known = new Set();
+    const text = [ 'package\t' + packageSum() ], files = new Map(), known = new Set([ md5(fs.readFileSync(GOG)) ]);
     const read = f => files.get(f) || files.set(f, fs.readFileSync(f)).get(f);
-    for (const name of names()) {
-        const exe = fs.readFileSync(GAMES + name + '/gorky17.exe'), steam = md5(exe);
+    const all = names();
+    for (const [version, name, file] of [...all.map(n => [n, n, GAMES + n + '/gorky17.exe']),
+             ...all.map(n => ['gog_' + n, n, GOG])]) {
+        const exe = fs.readFileSync(file), before = md5(exe);
         exe[exe.readUInt32LE(60) + 22] |= 0x20;
-        const shared = known.has(steam) ? [ md5(original(name, 'dat/common/other.dat').bytes) ] : [];
-        known.add(steam);
-        text.push([ 'exe', name, steam, md5(exe), ...shared ].join('\t'));
+        const shared = known.has(before) ? [ md5(original(name, 'dat/common/sprite.dat').bytes) ] : [];
+        known.add(before);
+        text.push([ 'exe', version, before, md5(exe), ...shared ].join('\t'));
         let piece = 0;
         for (let i = 0; i < index.length; i++) {
             const f = index[i];
@@ -186,7 +190,7 @@ function build() {
         if (!fs.existsSync(ROOT + 'src/' + dll))
             throw new Error('no src\\' + dll);
         rc.push(`WINMM_${name} RCDATA "..\\\\src\\\\${dll}"`);
-        if (name === 'polish')
+        if (name === 'polish' || name.startsWith('gog_'))
             continue;
         if (!fs.existsSync(`${EXTRAS}${name}.bin`))
             throw new Error(`no extras\\${name}.bin`);

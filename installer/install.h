@@ -8,6 +8,7 @@
 #define IN_LIST L"mod\\gorky17_hd_files.txt"
 #define IN_REMOVER L"Gorky17_HD_Uninstall.exe"
 #define IN_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Gorky17HD"
+#define IN_KEY_GOG IN_KEY L"_GOG"
 #define IN_BACKUP L".before_hd"
 #define TR(pl, en) (in_polish ? pl : en)
 
@@ -107,7 +108,7 @@ static BOOL is_game(const wchar_t* dir) {
 }
 
 // Steam keeps its library folders in libraryfolders.vdf. The game has the app id 253920.
-static BOOL find_game(wchar_t out[MAX_PATH]) {
+static BOOL find_steam_game(wchar_t out[MAX_PATH]) {
     wchar_t steam[MAX_PATH], p[MAX_PATH * 2];
     DWORD n = sizeof steam;
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath", RRF_RT_REG_SZ, NULL, steam, &n))
@@ -130,6 +131,13 @@ static BOOL find_game(wchar_t out[MAX_PATH]) {
     }
     free(v);
     return ok;
+}
+
+static BOOL find_game(wchar_t out[MAX_PATH]) {
+    DWORD n = MAX_PATH * sizeof *out;
+    return find_steam_game(out) || (!RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\GOG.com\\Games\\1207658744", L"path",
+                                        RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY, NULL, out, &n) &&
+                                       is_game(out));
 }
 
 // Sets or clears the Large Address Aware flag, and only when the result is exactly the other known file.
@@ -182,7 +190,7 @@ static int fields(char* line, char* f[], int max) {
 // versions.txt from languages.js: "exe name md5 md5-with-the-flag" of gorky17.exe, then "build target md5-of-the-original md5-of-the-result".
 // The steps after a build are for archives of the player that differ from the Polish ones, which the package describes:
 // "move at shift", "add at size", "put at value", see recipe in languages.js.
-// Two versions can have the same exe. The later one has the md5 of its dat/common/other.dat at the end of the exe line.
+// Versions can have the same exe. Such an exe line ends with the md5 of dat/common/sprite.dat, which is different in every language.
 // A build line can end with the original to use when the version has no file of the name in the package.
 typedef struct {
     char kind;
@@ -207,10 +215,18 @@ static const void* resource(const wchar_t* name, DWORD* n) {
     return r ? LockResource(LoadResource(NULL, r)) : NULL;
 }
 
-static const void* version_resource(const wchar_t* kind, DWORD* n) {
+static const void* version_resource(const wchar_t* kind, const char* version, DWORD* n) {
     wchar_t name[40];
-    swprintf_s(name, _countof(name), L"%s_%hs", kind, in_version.name);
+    swprintf_s(name, _countof(name), L"%s_%hs", kind, version);
     return resource(name, n);
+}
+
+static BOOL from_gog(const char* version) {
+    return !strncmp(version, "gog_", 4);
+}
+
+static const char* language(const char* version) {
+    return from_gog(version) ? version + 4 : version;
 }
 
 static const wchar_t* version_name(const char* name) {
@@ -266,10 +282,12 @@ static BOOL find_version(void) {
         if (k < 4)
             continue;
         if (!strcmp(f[0], "exe")) {
-            if (*known)
-                wcscat_s(known, _countof(known), L", ");
-            wcscat_s(known, _countof(known), version_name(f[1]));
-            found = (!strcmp(md5, f[2]) || !strcmp(md5, f[3])) && (k < 5 || has_file("dat/common/other.dat", f[4]));
+            if (!from_gog(f[1])) {
+                if (*known)
+                    wcscat_s(known, _countof(known), L", ");
+                wcscat_s(known, _countof(known), version_name(f[1]));
+            }
+            found = (!strcmp(md5, f[2]) || !strcmp(md5, f[3])) && (k < 5 || has_file("dat/common/sprite.dat", f[4]));
             if (found) {
                 in_version.builds = in_version.steps = 0;
                 in_version.name = f[1];
@@ -283,8 +301,8 @@ static BOOL find_version(void) {
     }
     return in_version.name ||
            fail(
-               TR(L"Nie znam tej wersji pliku gorky17.exe. Mod działa z wersjami językowymi ze Steam: %s.\nWe właściwościach gry w Steam ustaw jedną z nich i użyj „Sprawdź spójność plików gry”.",
-                   L"This gorky17.exe is not known. The mod works with these language versions from Steam: %s.\nChoose one of them in the properties of the game in Steam and use \"Verify integrity of game files\"."),
+               TR(L"Nie znam tej wersji gry. Mod działa z wersjami językowymi ze Steam i GOG: %s.\nUstaw jedną z nich w Steam lub GOG Galaxy i sprawdź tam pliki gry.",
+                   L"This version of the game is not known. The mod works with these language versions from Steam and GOG: %s.\nChoose one of them in Steam or GOG Galaxy and verify the game files there."),
                known);
 }
 
@@ -406,8 +424,8 @@ static BOOL check(char* index) {
                 ok = has_file(f[6], build->from);
                 if (!ok)
                     fail(
-                        TR(L"Plik gry jest zmieniony albo go nie ma:\n%s\nWe właściwościach gry w Steam użyj „Sprawdź spójność plików gry”.",
-                            L"A game file is changed or missing:\n%s\nUse \"Verify integrity of game files\" in the properties of the game in Steam."),
+                        TR(L"Plik gry jest zmieniony albo go nie ma:\n%s\nSprawdź pliki gry w Steam lub GOG Galaxy albo zainstaluj grę od nowa.",
+                            L"A game file is changed or missing:\n%s\nVerify the game files in Steam or GOG Galaxy, or install the game again."),
                         in_path(f[6]));
             }
         }
@@ -473,7 +491,7 @@ static BOOL write_files(char* index) {
 // The patch itself is a resource of the exe, so it can be newer than the package.
 static BOOL write_patch(void) {
     DWORD n, old;
-    const void* dll = version_resource(L"WINMM", &n);
+    const void* dll = version_resource(L"WINMM", in_version.name, &n);
     wchar_t *p = in_file(L"winmm.dll"), *keep = in_file(L"winmm.dll" IN_BACKUP);
     BYTE* b = load(p, &old);
     BOOL ours = FALSE;
@@ -489,7 +507,7 @@ static BOOL write_patch(void) {
 // Polish one, letters, and a menu background of its own. The Polish version has none.
 static char* extra_index(const PkChunk** chunk, DWORD* chunks, const BYTE** packed) {
     DWORD n;
-    const BYTE* b = version_resource(L"EXTRA", &n);
+    const BYTE* b = version_resource(L"EXTRA", language(in_version.name), &n);
     if (!b)
         return calloc(1, 1);
     const PkFooter* e = (const PkFooter*)(b + n - sizeof *e);
@@ -537,11 +555,13 @@ static BOOL write_remover(void) {
     free(b);
     CloseHandle(f);
     HKEY k;
-    if (ok && !RegCreateKeyExW(HKEY_CURRENT_USER, IN_KEY, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL)) {
+    BOOL gog = from_gog(in_version.name);
+    if (ok && !RegCreateKeyExW(HKEY_CURRENT_USER, gog ? IN_KEY_GOG : IN_KEY, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL)) {
+        const wchar_t* title = gog ? L"Gorky 17 HD (GOG)" : L"Gorky 17 HD";
         wchar_t cmd[MAX_PATH * 2];
         DWORD kb = (DWORD)(in_total >> 10), one = 1;
         swprintf_s(cmd, _countof(cmd), L"\"%s\"", in_file(IN_REMOVER));
-        RegSetValueExW(k, L"DisplayName", 0, REG_SZ, (BYTE*)L"Gorky 17 HD", 24);
+        RegSetValueExW(k, L"DisplayName", 0, REG_SZ, (BYTE*)title, (DWORD)(wcslen(title) + 1) * 2);
         RegSetValueExW(k, L"DisplayVersion", 0, REG_SZ, (BYTE*)VERSION, sizeof VERSION);
         RegSetValueExW(k, L"UninstallString", 0, REG_SZ, (BYTE*)cmd, (DWORD)(wcslen(cmd) + 1) * 2);
         RegSetValueExW(k, L"DisplayIcon", 0, REG_SZ, (BYTE*)cmd, (DWORD)(wcslen(cmd) + 1) * 2);
@@ -611,9 +631,9 @@ static BOOL install(void) {
     BOOL ok = write_list(un.index, older);
     if (ok) {
         swprintf_s(now, _countof(now),
-            TR(L"Wersja %s. Rozpakowuję modele, tekstury i światła…",
-                L"%s version. Unpacking models, textures and lighting…"),
-            version_name(in_version.name));
+            TR(L"Wersja %s%s. Rozpakowuję modele, tekstury i światła…",
+                L"%s version%s. Unpacking models, textures and lighting…"),
+            version_name(language(in_version.name)), from_gog(in_version.name) ? L" (GOG)" : L"");
         say(now);
         in_done = 0;
         char* index = _strdup(un.index);
@@ -632,6 +652,17 @@ static BOOL install(void) {
     }
     free(older);
     return ok;
+}
+
+// The Steam and the GOG game can both have the mod, only the entry of this folder goes away.
+static void remove_entry(const wchar_t* key) {
+    wchar_t dir[MAX_PATH], p[MAX_PATH * 2];
+    DWORD n = sizeof dir;
+    if (RegGetValueW(HKEY_CURRENT_USER, key, L"InstallLocation", RRF_RT_REG_SZ, NULL, dir, &n))
+        return;
+    swprintf_s(p, _countof(p), L"%s\\%s", dir, IN_LIST);
+    if (!_wcsicmp(dir, in_game) || !exists(p))
+        RegDeleteKeyW(HKEY_CURRENT_USER, key);
 }
 
 static BOOL uninstall(void) {
@@ -664,7 +695,8 @@ static BOOL uninstall(void) {
         DeleteFileW(in_file(made[i]));
     for (int i = 0; i < _countof(dirs); i++)
         RemoveDirectoryW(in_file(dirs[i]));
-    RegDeleteKeyW(HKEY_CURRENT_USER, IN_KEY);
+    remove_entry(IN_KEY);
+    remove_entry(IN_KEY_GOG);
     in_progress = 1000;
     return TRUE;
 }

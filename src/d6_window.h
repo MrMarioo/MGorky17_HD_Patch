@@ -166,6 +166,7 @@ static int d6_file(const char* name) {
 }
 
 // Without dgVoodoo the DirectDraw of Windows would get a game it cannot draw, so the player is told what is wrong instead.
+// The GOG version has a DDraw.dll of its own, only dgVoodoo comes with D3DImm.dll.
 static void d6_give_up(void) {
     logf("WLASNY: Direct3D 11 nie ruszyl, a w folderze gry nie ma dgVoodoo, koniec");
     vg_message(
@@ -181,7 +182,7 @@ static void d6_give_up(void) {
 static HRESULT d6_open(void** dd) {
     HRESULT hr = d6.on ? d6_create(dd) : DDERR_GENERIC;
     if (FAILED(hr) && d6.on) {
-        if (!d6_file("DDraw.dll"))
+        if (!d6_file("D3DImm.dll"))
             d6_give_up();
         d6.on = 0;
         logf("WLASNY: wlasny renderer nie ruszyl, rysuje dgVoodoo");

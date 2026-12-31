@@ -1,0 +1,4 @@
+# GOG version. One exe for all languages: the English Steam one with a crash fix at 4CF48A and a changed constant at 5083D8, so its addresses are the same.
+addresses english
+text russian
+define GV_NAME "gog_russian"
